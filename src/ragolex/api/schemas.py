@@ -181,6 +181,16 @@ class SearchFiltersRequest(BaseModel):
         description="Only chunks whose metadata has these values, e.g. {\"page\": 3}.")
     max_per_file: int | None = Field(default=None, ge=1, le=50,
                                      description="At most this many results from one file.")
+    exclude_status: list[Annotated[str, Field(max_length=64)]] | None = Field(
+        default=None, max_length=20,
+        description="Leave out chunks whose metadata status is one of these, e.g. "
+                    "[\"superseded\"]; [] leaves none out. Left out: the server's "
+                    "SEARCH_EXCLUDE_STATUSES.")
+    demote_status: list[Annotated[str, Field(max_length=64)]] | None = Field(
+        default=None, max_length=20,
+        description="Rank chunks whose metadata status is one of these lower, e.g. "
+                    "[\"superseded\", \"done\"]; [] demotes none. Left out: the server's "
+                    "SEARCH_DEMOTE_STATUSES.")
 
     @model_validator(mode="after")
     def check_ranges(self) -> "SearchFiltersRequest":
@@ -196,7 +206,11 @@ class SearchFiltersRequest(BaseModel):
                              page_from=self.page_from,
                              page_to=self.page_to, uploaded_after=self.uploaded_after,
                              uploaded_before=self.uploaded_before, metadata=self.metadata,
-                             max_per_file=self.max_per_file)
+                             max_per_file=self.max_per_file,
+                             exclude_statuses=None if self.exclude_status is None
+                             else tuple(self.exclude_status),
+                             demote_statuses=None if self.demote_status is None
+                             else tuple(self.demote_status))
 
 
 class SearchRequest(BaseModel):
@@ -280,6 +294,9 @@ class CitationResponse(BaseModel):
         "\"Parser.parse\"; null otherwise."))
     score: float = Field(description="Cosine similarity to the question: 1 is the best match.")
     text: str
+    date: str | None = Field(default=None, description=(
+        "The source's date, from its metadata (\"date\"), when it has one; answers name it "
+        "so a reader can tell new from old."))
 
 
 class UsageResponse(BaseModel):

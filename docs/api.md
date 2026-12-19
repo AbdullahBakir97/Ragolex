@@ -879,6 +879,7 @@ Webhooks reach only public addresses: an address on this server's network (`loca
 | `file_ids` | These files, by their ids from `list_files` |
 | `metadata` | Passages whose [metadata](#file-metadata) has these values: the file's (`{"kind": "decision", "status": "active"}`) or the chunk's (`{"row_key": "U544"}`, `{"section": "Setup > Install"}`) |
 | `max_per_file` | At most this many passages from one file (1–20) |
+| `exclude_status`, `demote_status` | Leave out, or rank lower, passages by their metadata `status`, e.g. `["superseded", "done"]` ([Recency and supersession](#recency-and-supersession)) |
 
 `ask` also takes `research: true` for [research mode](#research-mode), for questions with several parts.
 
@@ -1013,6 +1014,16 @@ To fetch a record by its id without any ranking, use [find](#exact-lookups).
 
 `FTS_CONFIG` is the text search configuration of the words list: `english` (the default) stems English words, and `simple` keeps every word as written, for projects in other or several languages. The search column is derived from the chunks' text. Changing the setting rebuilds it, with its index, in one transaction when the app (or `ragolex eval`) next starts, and nothing is lost.
 
+### Recency and supersession
+
+Records that have been replaced or finished, such as a superseded decision or a done task, still match questions about their topic, and can push the current record out of the top results. When files carry a `status` in their [metadata](#file-metadata) (their chunks then do too), searches and answers can leave such records out, or rank them lower:
+
+- `exclude_status` leaves out the chunks with one of those statuses.
+- `demote_status` keeps them, but ranks them lower. Each result scores `1 / (60 + its rank)`, as in rank fusion, times `SEARCH_DEMOTE_FACTOR` (`0.5`) for a demoted one; with `0.5`, a superseded record found first falls behind about 60 others, while a small factor such as `0.9` only breaks near ties. More results are fetched to choose from (three per one wanted, up to 100).
+- The server's `SEARCH_EXCLUDE_STATUSES` and `SEARCH_DEMOTE_STATUSES` (comma-separated, empty by default) apply to every search, answer and MCP tool that does not say otherwise; `[]` in a request turns them off for it.
+
+Answers show each source's date: the model sees each source's `date` and `status` (from its metadata) beside its text, the [citations](#ask-a-question) carry the `date`, and the MCP tools print both, so a reader can tell the current record from an old one.
+
 ### Filters
 
 `filters` narrows search, and answers, to some of the project's chunks. Every field is optional, and the given ones all apply:
@@ -1031,6 +1042,8 @@ curl -X POST http://localhost:8000/api/v1/search/demo1 \
 | `uploaded_after`, `uploaded_before` | ISO 8601 timestamps, after before before | Chunks of files uploaded in that time |
 | `metadata` | up to 10 keys with string, number or boolean values | Chunks whose metadata has these values: the chunk's own, e.g. `{"page": 3}`, and its file's [metadata](#file-metadata), e.g. `{"kind": "decision"}` |
 | `max_per_file` | 1–50 | At most this many results per file, so one long document does not fill all of them |
+| `exclude_status` | up to 20 values; `[]` for none | Chunks whose metadata `status` is not one of these, e.g. `["superseded"]`; chunks without a status are kept. Left out: the server's `SEARCH_EXCLUDE_STATUSES` |
+| `demote_status` | up to 20 values; `[]` for none | All chunks, but those whose `status` is one of these, e.g. `["superseded", "done"]`, rank lower (see [Recency and supersession](#recency-and-supersession)). Left out: `SEARCH_DEMOTE_STATUSES` |
 
 An invalid combination returns `422`.
 

@@ -65,6 +65,9 @@ Settings are read from `.env` in the repository root (copy it from `.env.example
 | `FTS_CONFIG` | `"english"` | PostgreSQL's text search configuration for the words half of hybrid search: `english` stems English words (`deploys` finds `deploy`); `simple` keeps every word as written, for other or mixed languages; `german`, `french`... for one other language. Changing it rebuilds the search column when the app next starts (nothing is lost); an unknown name stops the start. See [Exact ids in search](api.md#exact-ids-in-search) |
 | `SEARCH_VECTOR_WEIGHT` | `1.0` | Weight (0–10) of the closest-in-meaning list in hybrid search's rank fusion |
 | `SEARCH_TEXT_WEIGHT` | `1.0` | Weight (0–10) of the shared-words list |
+| `SEARCH_EXCLUDE_STATUSES` | `""` | Comma-separated statuses, e.g. `superseded`: chunks whose metadata `status` is one of them are never found, unless a request says otherwise ([Recency and supersession](api.md#recency-and-supersession)) |
+| `SEARCH_DEMOTE_STATUSES` | `""` | Comma-separated statuses, e.g. `superseded,done`: such chunks rank lower, unless a request says otherwise |
+| `SEARCH_DEMOTE_FACTOR` | `0.5` | Over 0 and at most 1: a demoted chunk's rank score is multiplied by it; lower ranks it lower |
 | `SEARCH_EXACT_WEIGHT` | `0.0` | Weight (0–10) of the exact-terms list: chunks holding the question's ids (letters with digits, such as `U544`, `O-128`, `L-10`) as whole phrases. `0` leaves it out; `1.0` to `2.0` suits projects whose questions name ids |
 | `ANSWER_MIN_SCORE` | `0.3` | Chunks scoring below this cosine similarity are not used for answers; with none left the answer is `no_answer`. The default suits `text-embedding-3-small`; other models may need another value |
 | `RESEARCH_MAX_STEPS` | `3` | Most planning and review steps of [research mode](api.md#research-mode) (1–5), whatever a request asks for. Each step is one model call, and its searches are embedding calls |

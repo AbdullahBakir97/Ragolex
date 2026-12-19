@@ -53,7 +53,10 @@ async def mcp_endpoint(request: Request, principal: CountedPrincipalDep, uow: Un
         search = SearchService(uow=uow, embedder=get_embedder(request), mode=settings.SEARCH_MODE,
                                reranker=request.app.state.reranker,
                                rerank_candidates=settings.RERANK_CANDIDATES,
-                               hybrid=settings.hybrid)
+                               hybrid=settings.hybrid,
+                               exclude_statuses=settings.SEARCH_EXCLUDE_STATUSES,
+                               demote_statuses=settings.SEARCH_DEMOTE_STATUSES,
+                               demote_factor=settings.SEARCH_DEMOTE_FACTOR)
         if name == "search":
             return search
         await limits.check_answers(principal.tenant_id)

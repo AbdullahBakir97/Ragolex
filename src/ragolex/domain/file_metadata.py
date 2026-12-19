@@ -103,3 +103,11 @@ def _scalar(raw: str) -> Any:
     if re.fullmatch(r"-?\d{1,15}\.\d{1,15}", raw):
         return float(raw)
     return raw.split(" #", 1)[0].rstrip()
+
+
+def source_date(metadata: Mapping[str, Any]) -> str | None:
+    """A source's date from its metadata, as text; None when it has none."""
+    value = metadata.get("date")
+    if isinstance(value, bool) or not isinstance(value, str | int) or value == "":
+        return None
+    return str(value)[:64]
