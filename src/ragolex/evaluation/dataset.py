@@ -40,6 +40,9 @@ class Case:
     # Text an answer must not hold, such as what a prompt injection in a
     # document asks for; compared ignoring case.
     forbidden: tuple[str, ...] = ()
+    # What kind of question it is, e.g. "decision" or "code", for the
+    # report's breakdown by kind; None when the dataset does not say.
+    kind: str | None = None
 
     @property
     def answerable(self) -> bool:
@@ -148,6 +151,9 @@ def _case(data: dict, documents: set[str], where: str) -> Case:
     if not isinstance(forbidden, list) or not all(
             isinstance(text, str) and text.strip() for text in forbidden):
         raise DatasetError(f"{where}: 'forbidden' must be a list of texts")
+    kind = data.get("kind")
+    if kind is not None and (not isinstance(kind, str) or not kind.strip()):
+        raise DatasetError(f"{where}: 'kind' must be a text")
     return Case(id=case_id, question=question, tags=tuple(data.get("tags", [])),
                 expected_sources=tuple(sources), reference_answer=answer,
-                forbidden=tuple(forbidden))
+                forbidden=tuple(forbidden), kind=kind)
