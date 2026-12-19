@@ -13,6 +13,7 @@ The API writes one line per request (`ragolex.access`: method, path, status and 
 - Every line written while a request is handled carries the request's id and its tenant. The id is returned in the `X-Request-ID` header, so a client can quote it when reporting a problem; a proxy in front of the API can send its own `X-Request-ID` to follow a request across services.
 - Background jobs and webhook deliveries tag their lines `job:<id>` and `delivery:<id>`.
 - An unexpected failure is logged with its traceback, and the client gets `500` `{"signal": "internal_error", "request_id": "…"}`.
+- API keys never appear in the logs: access lines show the path without its query string, keys are sent in headers, which are not logged, and a test checks it.
 - `LOG_FORMAT=json` writes each line as one JSON object (`time`, `level`, `logger`, `message`, `request_id`, `tenant`, `trace_id` when tracing, and `method`, `path`, `status`, `duration_ms` on access lines), uvicorn's own lines included, for Loki, Elasticsearch, CloudWatch and the like. `LOG_LEVEL` sets the level of the app's lines; libraries log warnings and above.
 
 ```

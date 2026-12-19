@@ -185,8 +185,18 @@ Then start the app and index each project again; the web app offers this with **
 | `WEB_PORT` | `3000` | The web app |
 | `API_PORT` | `8000` | The API and its docs |
 | `DB_PORT` | `5432` | PostgreSQL |
+| `RERANK_PORT` | `8081` | The reranker, with `--profile rerank` |
 
 For example `WEB_PORT=3001` serves the web app on http://localhost:3001. Inside the stack the services still reach each other on their usual ports. If you change `DB_PORT` and run the API outside Docker, change the port in `DATABASE_URL` too.
+
+**The ports are published on this computer only** (`127.0.0.1`), so nothing else on the network can reach the API, the web app or the database, whatever the firewall says. That suits one computer, and a server whose reverse proxy runs on the same host. To publish them for other hosts, opt in:
+
+| Variable | Default | Publishes |
+|---|---|---|
+| `PUBLISH_ADDRESS` | `127.0.0.1` | The web app and the API; `0.0.0.0` for every network interface, or one interface's address |
+| `DB_PUBLISH_ADDRESS` | `127.0.0.1` | The database, separately: it is rarely meant for other hosts, and never with the default password |
+
+Before publishing the API to other hosts, turn on `AUTH_ENABLED`, so that every request needs a key or a signed-in user. The optional services (Jaeger, the reranker) are always published on `127.0.0.1` only.
 
 ## Validation
 
