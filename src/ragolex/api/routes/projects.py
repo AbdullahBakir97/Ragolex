@@ -18,6 +18,7 @@ from ragolex.api.schemas import (
     ChunkResponse,
     FileIdPath,
     FileListResponse,
+    FileMetadataRequest,
     FileResponse,
     FileTagsRequest,
     Pagination,
@@ -46,7 +47,7 @@ def _file_response(record: FileRecord) -> FileResponse:
     return FileResponse(file_id=record.key, original_name=record.original_name,
                         content_type=record.content_type, size_bytes=record.size_bytes,
                         created_at=record.created_at, tags=list(record.tags),
-                        chunking=record.chunking)
+                        chunking=record.chunking, metadata=dict(record.metadata))
 
 
 @router.get("", dependencies=[READ], summary="List projects in name order")
@@ -142,6 +143,17 @@ async def list_files(project_id: ProjectId, page: PaginationDep,
 async def set_file_tags(project_id: ProjectId, file_id: FileIdPath, request: FileTagsRequest,
                         service: TagServiceDep) -> FileResponse:
     return _file_response(await service.set_file_tags(project_id, file_id, request.tags))
+
+
+@router.put("/{project_id}/files/{file_id}/metadata", dependencies=[WRITE],
+            summary="Replace a file's metadata",
+            description="Its chunks carry the new metadata at once, so searches filtering on "
+                        "it see the change without processing the file again.",
+            responses=error_responses(ProjectNotFound, FileNotFound))
+async def set_file_metadata(project_id: ProjectId, file_id: FileIdPath,
+                            request: FileMetadataRequest,
+                            service: ProjectServiceDep) -> FileResponse:
+    return _file_response(await service.set_file_metadata(project_id, file_id, request.metadata))
 
 
 @router.get("/{project_id}/tags", dependencies=[READ],

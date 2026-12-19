@@ -152,3 +152,15 @@ async def test_processing_with_a_mode_keeps_it_for_the_file(storage, uow):
 
 async def test_other_file_types_are_cut_by_size_in_structure_mode(storage, uow):
     assert len(await structured(storage, uow, project_mode="structure", name="log.txt")) == 1
+
+
+async def test_a_files_metadata_goes_onto_each_chunk_without_hiding_the_chunkers(storage, uow):
+    loader = FakeLoader([Document("alpha", {"source": "s", "page": 1})])
+    record, _ = await uploaded(storage, uow)
+    await uow.files.set_metadata(record.project_id, record.key,
+                                 {"kind": "decision", "status": "active"})
+
+    await make_service(storage, uow, loader).process("p1", record.key, 100, 0)
+
+    [chunk] = await uow.chunks.list_for_file(record.id, offset=0, limit=10)
+    assert chunk.metadata == {"kind": "decision", "status": "active", "source": "s", "page": 1}

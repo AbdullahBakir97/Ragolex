@@ -38,6 +38,10 @@ export interface UploadOptions {
   name?: string;
   /** Tags for the file; a file the project already has gains those it did not have. */
   tags?: string[];
+  /** What the file is, e.g. `{ id: "U544", kind: "decision" }`; replaces a duplicate's. */
+  metadata?: Record<string, string | number | boolean | null>;
+  /** How the file is cut into chunks: "size" or "structure" (default: its project's). */
+  chunking?: "size" | "structure";
 }
 
 export interface WaitOptions {
@@ -85,6 +89,8 @@ export class Ragolex {
     const name = options.name ?? (file as Blob & { name?: string }).name ?? "upload";
     form.append("file", file, name);
     if (options.tags?.length) form.append("tags", options.tags.join(","));
+    if (options.metadata) form.append("metadata", JSON.stringify(options.metadata));
+    if (options.chunking) form.append("chunking", options.chunking);
     return (await this.send(`/api/v1/data/upload/${encode(project)}`, { method: "POST", body: form })).json();
   }
 

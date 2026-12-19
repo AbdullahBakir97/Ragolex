@@ -173,6 +173,13 @@ class TagInvalid(AppError):
     status_code = HTTPStatus.UNPROCESSABLE_ENTITY
 
 
+class MetadataInvalid(AppError):
+    """File metadata that is not a flat object of plain values, or too large."""
+
+    signal = ResponseSignal.METADATA_INVALID
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+
+
 class OriginNotAllowed(AppError):
     """The page asking is not on a website the widget allows."""
 

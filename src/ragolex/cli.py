@@ -17,12 +17,17 @@ from sqlalchemy.exc import SQLAlchemyError
 from ragolex.connectors.factory import create_crawlers, create_oauth_providers
 from ragolex.core.config import Settings, get_settings
 from ragolex.core.encryption import EncryptionError, new_key
-from ragolex.core.errors import AppError
+from ragolex.core.errors import AppError, TagInvalid
 from ragolex.core.logging_config import configure_logging
 from ragolex.core.tracing import setup_tracing
 from ragolex.dns.resolver import DnsTxtResolver
-from ragolex.domain.chunking import DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP_SIZE
+from ragolex.domain.chunking import (
+    CHUNKING_MODES,
+    DEFAULT_CHUNK_SIZE,
+    DEFAULT_OVERLAP_SIZE,
+)
 from ragolex.domain.embedder import embedding_version
+from ragolex.domain.file_metadata import MetadataError, clean_metadata
 from ragolex.domain.models import DEFAULT_TENANT, MEMBER_ROLES, SCOPES
 from ragolex.embeddings.factory import create_embedder
 from ragolex.evaluation.dataset import Dataset, DatasetError, load_dataset
@@ -72,9 +77,12 @@ from ragolex.services.evaluation_service import (
 from ragolex.services.feedback_export_service import FeedbackExportService
 from ragolex.services.indexing_service import IndexingService
 from ragolex.services.job_runner import JobRunner
+from ragolex.services.job_service import JobService
+from ragolex.services.limit_service import LimitService
 from ragolex.services.processing_service import ProcessingService
 from ragolex.services.search_service import SearchService
 from ragolex.services.source_syncer import SourceSyncer
+from ragolex.services.tag_service import split_tags
 from ragolex.services.tenant_data_service import TenantDataService
 from ragolex.services.upload_service import UploadService
 from ragolex.services.webhook_dispatcher import WebhookDispatcher
@@ -172,6 +180,70 @@ async def _reembed(args: argparse.Namespace) -> int:
         await engine.dispose()
     print(f"Done: {done} chunks embedded again with {embedding_version(embedder)!r}.")
     return PASSED
+
+
+async def _upload(args: argparse.Namespace) -> int:
+    """`ragolex upload`: store files in a project and queue them to be processed and indexed.
+
+    The same checks as an upload through the API apply (type, size, content,
+    malware scan, storage limit); a worker, or the app's own (JOB_WORKERS),
+    then processes and indexes them.
+    """
+    settings = get_settings()
+    try:
+        metadata = clean_metadata(args.metadata) if args.metadata else None
+    except MetadataError as exc:
+        print(f"--metadata: {exc}", file=sys.stderr)
+        return FAILED
+    try:
+        tags = list(split_tags(args.tags))
+    except TagInvalid as exc:
+        print(f"--tags: {exc}", file=sys.stderr)
+        return FAILED
+    engine = create_engine(settings.DATABASE_URL)
+    failed = 0
+    try:
+        async with create_session_factory(engine)() as session:
+            tenant = await SqlTenantRepository(session).get_or_create(args.tenant)
+            await session.commit()
+            uow = SqlUnitOfWork(session, tenant.id)
+            for path in args.files:
+                uploads = UploadService(
+                    storage=FileStorage.from_settings(settings), uow=uow,
+                    allowed_types=settings.FILE_ALLOWED_TYPES,
+                    max_bytes=settings.max_upload_bytes, read_size=settings.FILE_DEFAULT_CHUNK_SIZE,
+                    scanner=create_scanner(settings),
+                    storage_left=await LimitService(uow, settings.default_limits).storage_left(
+                        tenant.id))
+                try:
+                    with path.open("rb") as stream:
+                        upload = await uploads.save(args.project, path.name, None, _FileStream(stream),
+                                                    tags=tags, chunking=args.chunking,
+                                                    metadata=metadata)
+                    if upload.duplicate:
+                        print(f"{path}: already in {args.project} as {upload.file_id}")
+                        continue
+                    job = await JobService(uow, settings.JOB_MAX_ATTEMPTS).enqueue(
+                        args.project, upload.file_id, args.chunk_size, args.overlap_size)
+                    print(f"{path}: uploaded as {upload.file_id}; job {job.id} queued")
+                except (AppError, OSError) as exc:
+                    await uow.rollback()
+                    failed += 1
+                    reason = exc.signal.value if isinstance(exc, AppError) else str(exc)
+                    print(f"{path}: not uploaded ({reason})", file=sys.stderr)
+    finally:
+        await engine.dispose()
+    return FAILED if failed else PASSED
+
+
+class _FileStream:
+    """A local file, read as an upload is."""
+
+    def __init__(self, stream):
+        self.stream = stream
+
+    async def read(self, size: int = -1) -> bytes:
+        return self.stream.read(size)
 
 
 async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -> dict:
@@ -891,6 +963,27 @@ def main(argv: list[str] | None = None) -> int:
     reembed.add_argument("--tenant", help="only this tenant's projects (default: every tenant)")
     reembed.add_argument("--project", action="append",
                          help="only this project; may be given more than once (default: all)")
+    upload = commands.add_parser(
+        "upload",
+        help="upload files into a project and queue them to be processed and indexed",
+        description="Store local files in a project (created if needed) with the same checks as "
+                    "the API's upload, then queue a job per new file; a worker (or the app, "
+                    "with JOB_WORKERS) processes and indexes them. Content the project has "
+                    "already is not stored again; its metadata is replaced when --metadata is "
+                    "given. Exits with 2 when any file is refused.")
+    upload.add_argument("project", type=_project_name, help="the project's name")
+    upload.add_argument("files", type=Path, nargs="+", help="the files to upload")
+    upload.add_argument("--tenant", type=_tenant_name, default=DEFAULT_TENANT,
+                        help=f"the tenant whose project it is (default {DEFAULT_TENANT})")
+    upload.add_argument("--tags", help="comma-separated tags for the files")
+    upload.add_argument("--metadata",
+                        help='a JSON object for every file, e.g. \'{"kind": "decision"}\'')
+    upload.add_argument("--chunking", choices=list(CHUNKING_MODES),
+                        help="the files' own chunking mode (default: the project's)")
+    upload.add_argument("--chunk-size", type=_positive, default=DEFAULT_CHUNK_SIZE,
+                        help=f"characters per chunk (default {DEFAULT_CHUNK_SIZE})")
+    upload.add_argument("--overlap-size", type=_non_negative, default=DEFAULT_OVERLAP_SIZE,
+                        help=f"characters repeated between chunks (default {DEFAULT_OVERLAP_SIZE})")
     evaluate = commands.add_parser(
         "eval",
         help="measure how well search finds the sources that answer a dataset's questions",
@@ -1100,6 +1193,10 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_tune(args))
     if args.command == "reembed":
         return asyncio.run(_reembed(args))
+    if args.command == "upload":
+        if args.overlap_size >= args.chunk_size:
+            parser.error("--overlap-size must be smaller than --chunk-size")
+        return asyncio.run(_upload(args))
     if args.command == "eval":
         if args.overlap_size >= args.chunk_size:
             parser.error("--overlap-size must be smaller than --chunk-size")
@@ -1143,6 +1240,12 @@ def _budget(value: str) -> str:
         return value
     raise argparse.ArgumentTypeError("use an amount of 0 or more, such as 25 or 25.50, "
                                      "or 'default'")
+
+
+def _project_name(value: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", value):
+        raise argparse.ArgumentTypeError("letters, digits, _ and - only, 1-64 characters")
+    return value
 
 
 def _key_id(value: str) -> str:

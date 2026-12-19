@@ -184,7 +184,7 @@ def _file(row: FileRow) -> FileRecord:
                       original_name=row.original_name, content_type=row.content_type,
                       size_bytes=row.size_bytes, created_at=row.created_at,
                       content_sha256=row.content_sha256, tags=tuple(row.tags),
-                      chunking=cast(ChunkingMode | None, row.chunking))
+                      chunking=cast(ChunkingMode | None, row.chunking), metadata=row.meta)
 
 
 def _chunk(row: ChunkRow) -> Chunk:
@@ -787,13 +787,15 @@ class SqlFileRepository:
     async def add(self, *, project_id: int, key: str, original_name: str,
                   content_type: str, size_bytes: int,
                   content_sha256: str | None = None,
-                  tags: Sequence[str] = (), chunking: ChunkingMode | None = None) -> FileRecord | None:
+                  tags: Sequence[str] = (), chunking: ChunkingMode | None = None,
+                  metadata: Mapping[str, Any] | None = None) -> FileRecord | None:
         # Two uploads of the same content at once: one is recorded, the other gets None.
         row = await self.session.scalar(
             pg_insert(FileRow)
             .values(project_id=project_id, key=key, original_name=original_name,
                     content_type=content_type, size_bytes=size_bytes,
-                    content_sha256=content_sha256, tags=list(tags), chunking=chunking)
+                    content_sha256=content_sha256, tags=list(tags), chunking=chunking,
+                    meta=dict(metadata or {}))
             .on_conflict_do_nothing(index_elements=["project_id", "content_sha256"],
                                     index_where=FileRow.content_sha256.is_not(None))
             .returning(FileRow))
@@ -821,6 +823,23 @@ class SqlFileRepository:
         row = await self.session.scalar(
             update(FileRow).where(FileRow.project_id == project_id, FileRow.key == key)
             .values(tags=list(tags)).returning(FileRow))
+        return _file(row) if row else None
+
+    async def set_metadata(self, project_id: int, key: str,
+                           metadata: Mapping[str, Any]) -> FileRecord | None:
+        old = await self.get_by_key(project_id, key)
+        if old is None:
+            return None
+        row = await self.session.scalar(
+            update(FileRow).where(FileRow.id == old.id)
+            .values(meta=dict(metadata)).returning(FileRow))
+        # The chunks carry the file's metadata: swap the old keys for the new
+        # ones, keeping what the chunker set (its keys are reserved).
+        await self.session.execute(
+            text("UPDATE chunks SET metadata = CAST(:new AS jsonb) "
+                 "|| (metadata - CAST(:old_keys AS text[])) WHERE file_id = :file_id"),
+            {"new": json.dumps(dict(metadata)), "old_keys": list(old.metadata),
+             "file_id": old.id})
         return _file(row) if row else None
 
     async def set_chunking(self, project_id: int, key: str,

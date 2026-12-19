@@ -1,5 +1,6 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
 from ragolex.core.errors import FileNotFound, ProjectNotFound
 from ragolex.domain.chunking import ChunkingMode
@@ -88,6 +89,16 @@ class ProjectService:
             project = await self.uow.projects.set_chunking(project.id, chunking)
         await self.uow.commit()
         return project
+
+    async def set_file_metadata(self, project_name: str, file_key: str,
+                                metadata: Mapping[str, Any]) -> FileRecord:
+        """Replace a file's metadata (already checked), on its chunks too."""
+        project = await self._project(project_name)
+        record = await self.uow.files.set_metadata(project.id, file_key, metadata)
+        if record is None:
+            raise FileNotFound()
+        await self.uow.commit()
+        return record
 
     async def _project(self, name: str) -> Project:
         project = await self.uow.projects.get_by_name(name)
