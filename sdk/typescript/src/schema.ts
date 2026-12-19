@@ -2207,6 +2207,11 @@ export interface components {
             score: number;
             /** Text */
             text: string;
+            /**
+             * Date
+             * @description The source's date, from its metadata ("date"), when it has one; answers name it so a reader can tell new from old.
+             */
+            date?: string | null;
         };
         /** ConnectionListResponse */
         ConnectionListResponse: {
@@ -3534,6 +3539,16 @@ export interface components {
              * @description At most this many results from one file.
              */
             max_per_file?: number | null;
+            /**
+             * Exclude Status
+             * @description Leave out chunks whose metadata status is one of these, e.g. ["superseded"]; [] leaves none out. Left out: the server's SEARCH_EXCLUDE_STATUSES.
+             */
+            exclude_status?: string[] | null;
+            /**
+             * Demote Status
+             * @description Rank chunks whose metadata status is one of these lower, e.g. ["superseded", "done"]; [] demotes none. Left out: the server's SEARCH_DEMOTE_STATUSES.
+             */
+            demote_status?: string[] | null;
         };
         /** SearchRequest */
         SearchRequest: {

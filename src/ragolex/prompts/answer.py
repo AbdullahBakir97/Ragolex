@@ -94,6 +94,11 @@ def _render_source(number: int, source: ScoredChunk) -> str:
     page = source.chunk.metadata.get("page")
     if page is not None:
         attributes += f' page="{html.escape(str(page))}"'
+    # Newer sources may overrule older ones: the model sees what is current.
+    for name in ("date", "status"):
+        value = source.chunk.metadata.get(name)
+        if isinstance(value, str | int | float) and not isinstance(value, bool) and str(value):
+            attributes += f' {name}="{html.escape(str(value)[:64])}"'
     return f"<source {attributes}>\n{neutralize(source.chunk.text)}\n</source>"
 
 

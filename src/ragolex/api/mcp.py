@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ragolex.core.errors import AppError, ScopeMissing
+from ragolex.domain.file_metadata import source_date
 from ragolex.domain.models import (
     FileChunk,
     FileRecord,
@@ -72,8 +73,16 @@ MAX_PER_FILE = {"type": "integer", "minimum": 1, "maximum": 20,
                                "come from several files."}
 FILE_METADATA = {**METADATA, "description": "Only files whose own metadata has all these "
                                             "values, e.g. {\"kind\": \"decision\"}."}
+STATUSES = {"type": "array", "items": {"type": "string", "maxLength": 64}, "maxItems": 20}
+EXCLUDE_STATUS = {**STATUSES, "description": "Leave out passages whose metadata status is one "
+                                              "of these, e.g. [\"superseded\"]; [] none. Left "
+                                              "out: the server's default."}
+DEMOTE_STATUS = {**STATUSES, "description": "Rank passages whose metadata status is one of "
+                                             "these lower, e.g. [\"superseded\", \"done\"]; [] "
+                                             "none. Left out: the server's default."}
 FILTERS = {"tags": TAGS, "file_ids": FILE_IDS, "metadata": METADATA,
-           "max_per_file": MAX_PER_FILE}
+           "max_per_file": MAX_PER_FILE, "exclude_status": EXCLUDE_STATUS,
+           "demote_status": DEMOTE_STATUS}
 
 
 class Toolbox:
@@ -94,6 +103,10 @@ def _source(number: int, hit: ScoredChunk) -> str:
         where.append(f"page {page}")
     if section := hit.chunk.metadata.get("section"):
         where.append(f"section {section}")
+    if date := source_date(hit.chunk.metadata):
+        where.append(f"date {date}")
+    if isinstance(status := hit.chunk.metadata.get("status"), str) and status:
+        where.append(f"status {status}")
     return f"[{number}] ({', '.join(where)}; score {hit.score:.3f})\n{hit.chunk.text}"
 
 
@@ -117,10 +130,14 @@ def _filters(args: dict[str, Any]) -> SearchFilters | None:
     file_keys = tuple(args.get("file_ids", ()))
     metadata = args.get("metadata") or None
     max_per_file = args.get("max_per_file")
-    if not (tags or file_keys or metadata or max_per_file):
+    exclude = tuple(args["exclude_status"]) if "exclude_status" in args else None
+    demote = tuple(args["demote_status"]) if "demote_status" in args else None
+    if not (tags or file_keys or metadata or max_per_file) and exclude is None \
+            and demote is None:
         return None
     return SearchFilters(tags=tags, file_keys=file_keys, metadata=metadata,
-                         max_per_file=max_per_file)
+                         max_per_file=max_per_file, exclude_statuses=exclude,
+                         demote_statuses=demote)
 
 
 def _file_line(f: FileRecord) -> str:

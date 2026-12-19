@@ -451,6 +451,8 @@ class SearchFilters:
     with a page (PDFs), so it leaves out all others; the upload dates are
     the files'; ``metadata`` keeps chunks whose metadata contains it.
     ``max_per_file`` keeps results from crowding into one file.
+    ``exclude_statuses`` and ``demote_statuses`` leave out, or rank lower,
+    chunks by their metadata's ``status``, such as "superseded" or "done".
     """
 
     file_keys: tuple[str, ...] = ()
@@ -461,6 +463,11 @@ class SearchFilters:
     uploaded_before: datetime | None = None
     metadata: Mapping[str, Any] | None = None
     max_per_file: int | None = None
+    # Chunks whose metadata "status" is one of these are left out, or ranked
+    # lower; None uses the server's defaults (SEARCH_EXCLUDE_STATUSES and
+    # SEARCH_DEMOTE_STATUSES), () none.
+    exclude_statuses: tuple[str, ...] | None = None
+    demote_statuses: tuple[str, ...] | None = None
 
 
 JobStatus = Literal["queued", "running", "succeeded", "failed"]

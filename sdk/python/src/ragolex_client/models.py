@@ -214,6 +214,7 @@ class CitationResponse(Model):
     section: str | None = Field(default=None, description='The headings above the passage in Markdown, HTML and Word files, e.g. "Setup > Install"; the function or class in source code, e.g. "Parser.parse"; null otherwise.')
     score: float = Field(description='Cosine similarity to the question: 1 is the best match.')
     text: str
+    date: str | None = Field(default=None, description='The source\'s date, from its metadata ("date"), when it has one; answers name it so a reader can tell new from old.')
 
 
 class ConnectionListResponse(Model):
@@ -710,6 +711,8 @@ class SearchFiltersRequest(Model):
     uploaded_before: datetime | None = Field(default=None, description='Only files uploaded before this.')
     metadata: dict[str, str | int | float | bool] | None = Field(default=None, description='Only chunks whose metadata has these values, e.g. {"page": 3}.')
     max_per_file: int | None = Field(default=None, description='At most this many results from one file.')
+    exclude_status: list[str] | None = Field(default=None, description='Leave out chunks whose metadata status is one of these, e.g. ["superseded"]; [] leaves none out. Left out: the server\'s SEARCH_EXCLUDE_STATUSES.')
+    demote_status: list[str] | None = Field(default=None, description='Rank chunks whose metadata status is one of these lower, e.g. ["superseded", "done"]; [] demotes none. Left out: the server\'s SEARCH_DEMOTE_STATUSES.')
 
 
 class SearchRequest(Model):

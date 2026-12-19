@@ -25,6 +25,7 @@ from ragolex.core.errors import (
     LLMNotConfigured,
     ProjectNotFound,
 )
+from ragolex.domain.file_metadata import source_date
 from ragolex.domain.models import SearchFilters
 from ragolex.domain.signals import ResponseSignal
 from ragolex.services.answer_service import Answer, AnswerDelta
@@ -45,7 +46,8 @@ def ask_response(answer: Answer) -> AskResponse:
                                     chunk_index=citation.source.chunk.index,
                                     page=citation.source.chunk.metadata.get("page"),
                                     section=citation.source.chunk.metadata.get("section"),
-                                    score=citation.source.score, text=citation.source.chunk.text)
+                                    score=citation.source.score, text=citation.source.chunk.text,
+                                    date=source_date(citation.source.chunk.metadata))
                    for citation in answer.citations],
         prompt_version=answer.prompt_version,
         usage=UsageResponse(
