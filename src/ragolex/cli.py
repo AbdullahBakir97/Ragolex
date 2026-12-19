@@ -44,9 +44,11 @@ from ragolex.loaders.registry import default_loader_registry
 from ragolex.ocr.factory import create_ocr
 from ragolex.persistence.database import (
     EmbeddingDimensionsMismatch,
+    TextConfigUnknown,
     create_engine,
     create_session_factory,
     match_embedding_dimensions,
+    match_text_config,
     resize_embeddings,
     stored_embedding_dimensions,
     trace_engine,
@@ -269,6 +271,7 @@ async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -
             raise _Failure("The database is unreachable or not migrated yet "
                            "(run `alembic upgrade head`).")
         await match_embedding_dimensions(engine, settings.EMBEDDING_DIMENSIONS)
+        await match_text_config(engine, settings.FTS_CONFIG)
         # The documents' files only live as long as the run.
         with tempfile.TemporaryDirectory(prefix="ragolex-eval-") as files:
             async with create_session_factory(engine)() as session:
@@ -279,7 +282,8 @@ async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -
                 storage = FileStorage(root=Path(files))
                 search = SearchService(uow=uow, embedder=embedder,
                                        mode=parameters["search_mode"], reranker=reranker,
-                                       rerank_candidates=settings.RERANK_CANDIDATES)
+                                       rerank_candidates=settings.RERANK_CANDIDATES,
+                                       hybrid=settings.hybrid)
                 service = EvaluationService(
                     uow=uow,
                     upload=UploadService(storage=storage, uow=uow,
@@ -302,7 +306,7 @@ async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -
                         judge_prices=None if args.judge_model else settings.llm_prices)
                 run = await service.run(dataset, top_k=args.top_k, chunk_size=args.chunk_size,
                                         overlap_size=args.overlap_size, answers=answers)
-    except EmbeddingDimensionsMismatch as exc:
+    except (EmbeddingDimensionsMismatch, TextConfigUnknown) as exc:
         raise _Failure(str(exc)) from exc
     finally:
         await embedder.aclose()

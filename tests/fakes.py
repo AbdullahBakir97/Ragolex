@@ -272,7 +272,7 @@ class FakeChunks:
 
     async def search(self, project_id: int, embedding: Sequence[float], *, top_k: int,
                      min_score: float | None, query: str | None = None,
-                     filters: SearchFilters | None = None) -> list[ScoredChunk]:
+                     filters: SearchFilters | None = None, hybrid=None) -> list[ScoredChunk]:
         # The fake embedder already scores shared words, so hybrid search adds nothing here.
         hits = [ScoredChunk(file_key=row.file.key, chunk=row.chunk,
                             score=cosine_similarity(row.embedding, embedding))

@@ -999,6 +999,20 @@ Results are the project's indexed chunks that best match the query, best first. 
 
 Errors are the same as for indexing; `file_not_found` means a file named in `filters.file_ids` is not in the project.
 
+### Exact ids in search
+
+Hybrid search merges ranked lists by reciprocal rank fusion: each list gives a chunk `weight / (60 + rank)`, and the chunks with the most in all lists come first. `SEARCH_VECTOR_WEIGHT` and `SEARCH_TEXT_WEIGHT` (both `1.0`) weigh the closest-in-meaning list and the shared-words list.
+
+Ids are words too, but not all survive full-text search whole. `U544` stays one word, so asking for it finds it. A hyphenated id is split: PostgreSQL reads `O-128` as the word `o` and the number `-128`. Since a chunk needs only one of the question's words, `O-128` then also finds `C-128`, and any chunk with a lone "o" and "-128". `SEARCH_EXACT_WEIGHT` adds a third list for such terms:
+
+- The question's terms that mix letters and digits (`U544`, `O-128`, `c-61`, `L-10`, `v2`; up to 10) are matched as whole phrases, so `O-128` finds "O-128" and nothing else.
+- The chunks holding any of them form the exact list, which ranks with this weight.
+- `0`, the default, leaves the list out, so search ranks as before. `1.0` to `2.0` suits projects whose questions name ids.
+
+To fetch a record by its id without any ranking, use [find](#exact-lookups).
+
+`FTS_CONFIG` is the text search configuration of the words list: `english` (the default) stems English words, and `simple` keeps every word as written, for projects in other or several languages. The search column is derived from the chunks' text. Changing the setting rebuilds it, with its index, in one transaction when the app (or `ragolex eval`) next starts, and nothing is lost.
+
 ### Filters
 
 `filters` narrows search, and answers, to some of the project's chunks. Every field is optional, and the given ones all apply:

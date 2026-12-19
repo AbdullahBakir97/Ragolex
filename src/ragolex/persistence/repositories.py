@@ -124,9 +124,9 @@ from ragolex.domain.repositories import (
     WebhookRepository,
     WidgetRepository,
 )
+from ragolex.domain.search import HybridSettings, exact_terms
 
 from .tables import (
-    FULL_TEXT_CONFIG,
     AnswerRow,
     ApiKeyRow,
     AuditEventRow,
@@ -970,7 +970,8 @@ class SqlChunkRepository:
 
     async def search(self, project_id: int, embedding: Sequence[float], *, top_k: int,
                      min_score: float | None, query: str | None = None,
-                     filters: SearchFilters | None = None) -> list[ScoredChunk]:
+                     filters: SearchFilters | None = None,
+                     hybrid: HybridSettings | None = None) -> list[ScoredChunk]:
         # The HNSW index finds neighbours across all projects; filtering by
         # project afterwards could leave fewer than top_k. An iterative scan
         # (pgvector 0.8+) keeps searching until enough rows pass the filter.
@@ -990,9 +991,14 @@ class SqlChunkRepository:
         if query is None:
             statement = self._vector_sql(narrowed, threshold)
         else:
-            params.update(query=query, rrf_k=RRF_K,
+            hybrid = hybrid or HybridSettings()
+            terms = exact_terms(query) if hybrid.exact_weight > 0 else []
+            params.update(query=query, rrf_k=RRF_K, fts_config=hybrid.text_config,
+                          vector_weight=hybrid.vector_weight, text_weight=hybrid.text_weight,
+                          exact_weight=hybrid.exact_weight,
                           candidates=max(wanted * CANDIDATES_PER_RESULT, MIN_CANDIDATES))
-            statement = self._hybrid_sql(narrowed, threshold)
+            params.update({f"term_{number}": term for number, term in enumerate(terms)})
+            statement = self._hybrid_sql(narrowed, threshold, len(terms))
         rows = await self.session.execute(
             text(statement).bindparams(bindparam("embedding", type_=Vector())), params)
         hits = [ScoredChunk(file_key=row.key, score=row.similarity,
@@ -1018,14 +1024,33 @@ class SqlChunkRepository:
         """
 
     @staticmethod
-    def _hybrid_sql(narrowed: str, threshold: str) -> str:
-        """Vector and full-text results, merged by reciprocal rank fusion.
+    def _hybrid_sql(narrowed: str, threshold: str, exact_terms_count: int = 0) -> str:
+        """Vector and full-text results, merged by weighted reciprocal rank fusion.
 
-        Each list contributes 1 / (RRF_K + rank) per chunk, so a chunk near
-        the top of both wins, and the two lists' scores, which are not
+        Each list contributes weight / (RRF_K + rank) per chunk, so a chunk
+        near the top of several wins, and the lists' scores, which are not
         comparable, never need to be. The full-text query matches any of
-        the question's words, not all of them.
+        the question's words, not all of them. With exact terms (see
+        domain.search), a third list holds the chunks containing any of
+        them as a phrase, so "O-128" matches only "O-128".
         """
+        config = "CAST(:fts_config AS regconfig)"
+        exact = ""
+        if exact_terms_count:
+            phrases = " || ".join(f"phraseto_tsquery({config}, :term_{number})"
+                                  for number in range(exact_terms_count))
+            exact = f"""
+            ), exact_terms AS (
+                SELECT ({phrases}) AS q
+            ), exact AS (
+                SELECT c.id, row_number() OVER (
+                           ORDER BY ts_rank_cd(c.search_vector, exact_terms.q) DESC, c.id) AS rank
+                FROM chunks c, exact_terms
+                WHERE c.project_id = :project_id AND c.embedding IS NOT NULL
+                      AND c.search_vector @@ exact_terms.q {narrowed}
+                ORDER BY rank LIMIT :candidates"""
+        exact_union = ("UNION ALL SELECT id, rank, CAST(:exact_weight AS double precision) "
+                       "AS weight FROM exact" if exact_terms_count else "")
         return f"""
             WITH nearest_rows AS MATERIALIZED (
                 SELECT c.id, c.embedding <=> :embedding AS distance FROM chunks c
@@ -1034,7 +1059,7 @@ class SqlChunkRepository:
             ), nearest AS (
                 SELECT id, row_number() OVER (ORDER BY distance, id) AS rank FROM nearest_rows
             ), words AS (
-                SELECT replace(plainto_tsquery('{FULL_TEXT_CONFIG}', :query)::text, '&', '|')
+                SELECT replace(plainto_tsquery({config}, :query)::text, '&', '|')
                        ::tsquery AS q
             ), matching AS (
                 SELECT c.id, row_number() OVER (
@@ -1042,10 +1067,14 @@ class SqlChunkRepository:
                 FROM chunks c, words
                 WHERE c.project_id = :project_id AND c.embedding IS NOT NULL
                       AND c.search_vector @@ words.q {narrowed}
-                ORDER BY rank LIMIT :candidates
+                ORDER BY rank LIMIT :candidates{exact}
             ), fused AS (
-                SELECT id, sum(1.0 / (:rrf_k + rank)) AS score
-                FROM (SELECT * FROM nearest UNION ALL SELECT * FROM matching) ranked
+                SELECT id, sum(weight / (:rrf_k + rank)) AS score
+                FROM (SELECT id, rank, CAST(:vector_weight AS double precision) AS weight
+                      FROM nearest
+                      UNION ALL SELECT id, rank, CAST(:text_weight AS double precision) AS weight
+                      FROM matching
+                      {exact_union}) ranked
                 GROUP BY id
             )
             SELECT c.chunk_index, c.text, c.metadata AS meta, f.key,

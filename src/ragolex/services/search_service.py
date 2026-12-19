@@ -7,6 +7,7 @@ from ragolex.domain.embedder import Embedder
 from ragolex.domain.models import ScoredChunk, SearchFilters
 from ragolex.domain.repositories import UnitOfWork
 from ragolex.domain.reranker import Reranker
+from ragolex.domain.search import HybridSettings
 
 logger = logging.getLogger(__name__)
 
@@ -25,8 +26,10 @@ class SearchService:
     """
 
     def __init__(self, uow: UnitOfWork, embedder: Embedder, mode: SearchMode = "hybrid",
-                 reranker: Reranker | None = None, rerank_candidates: int = 20):
+                 reranker: Reranker | None = None, rerank_candidates: int = 20,
+                 hybrid: HybridSettings | None = None):
         self.uow = uow
+        self.hybrid = hybrid
         self.embedder = embedder
         self.mode = mode
         self.reranker = reranker
@@ -57,7 +60,8 @@ class SearchService:
         with span("search.query", mode=self.mode, top_k=fetched) as current:
             hits = await self.uow.chunks.search(
                 project.id, vector, top_k=fetched, min_score=min_score,
-                query=query if self.mode == "hybrid" else None, filters=filters)
+                query=query if self.mode == "hybrid" else None, filters=filters,
+                hybrid=self.hybrid)
             annotate(current, results=len(hits))
         if self.reranker is not None and len(hits) > 1:
             with span("search.rerank", model=self.reranker.model, candidates=len(hits)):

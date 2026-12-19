@@ -58,6 +58,7 @@ from .models import (
     WebhookDelivery,
     Widget,
 )
+from .search import HybridSettings
 
 
 class TenantRepository(Protocol):
@@ -399,13 +400,15 @@ class ChunkRepository(Protocol):
 
     async def search(self, project_id: int, embedding: Sequence[float], *, top_k: int,
                      min_score: float | None, query: str | None = None,
-                     filters: SearchFilters | None = None) -> list[ScoredChunk]:
+                     filters: SearchFilters | None = None,
+                     hybrid: HybridSettings | None = None) -> list[ScoredChunk]:
         """The project's embedded chunks most similar to ``embedding``, best first.
 
         At most ``top_k`` results, and none scoring below ``min_score``. With
         ``query``, the search is hybrid: chunks sharing the query's words rank
         higher too. Scores stay the cosine similarity to ``embedding``.
-        ``filters`` narrows the chunks searched.
+        ``filters`` narrows the chunks searched; ``hybrid`` sets the full-text
+        configuration and how the ranked lists are weighed (domain.search).
         """
         ...
 
