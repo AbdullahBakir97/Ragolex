@@ -447,6 +447,10 @@ class ChunkRow(Base):
         "metadata", JSONB, server_default="{}", default=dict)
     # NULL until the chunk is indexed; deleted together with the chunk.
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIMENSIONS))
+    # What the embedding was made with (domain.embedder.embedding_version);
+    # NULL for embeddings made before it was kept. `ragolex reembed` redoes
+    # the embeddings of another version.
+    embedded_with: Mapped[str | None] = mapped_column(Text)
     # The chunk's words, kept up to date by PostgreSQL. English stemming lets
     # "deploys" match "deploy"; words of other languages match as written.
     search_vector: Mapped[str] = mapped_column(

@@ -88,3 +88,17 @@ def test_errors_never_show_values_from_the_environment(monkeypatch):
         Settings()
 
     assert_no_input_values_shown(raised.value)
+
+
+def test_task_prefixes_are_empty_by_default_and_reach_the_embedder(monkeypatch):
+    from ragolex.embeddings.factory import create_embedder
+
+    assert (Settings().EMBEDDING_QUERY_PREFIX, Settings().EMBEDDING_DOCUMENT_PREFIX) == ("", "")
+    monkeypatch.setenv("EMBEDDING_QUERY_PREFIX", "search_query: ")
+    monkeypatch.setenv("EMBEDDING_DOCUMENT_PREFIX", "search_document: ")
+
+    embedder = create_embedder(Settings())
+
+    assert embedder is not None
+    assert (embedder.query_prefix, embedder.document_prefix) == (
+        "search_query: ", "search_document: ")

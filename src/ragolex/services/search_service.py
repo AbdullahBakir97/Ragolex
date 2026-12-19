@@ -20,6 +20,8 @@ class SearchService:
     chunks close to it in meaning; in vector mode only meaning counts. With
     a reranker, the best ``rerank_candidates`` results are reordered by it
     and the best ``top_k`` of them kept; if it fails, the search order stays.
+    The query is embedded with the embedder's query prefix; full-text search
+    and the reranker see it as written.
     """
 
     def __init__(self, uow: UnitOfWork, embedder: Embedder, mode: SearchMode = "hybrid",
@@ -50,7 +52,7 @@ class SearchService:
             return []
 
         with span("search.embed_query", model=self.embedder.model):
-            [vector] = await self.embedder.embed([query])
+            [vector] = await self.embedder.embed([self.embedder.query_prefix + query])
         fetched = max(top_k, self.rerank_candidates) if self.reranker else top_k
         with span("search.query", mode=self.mode, top_k=fetched) as current:
             hits = await self.uow.chunks.search(

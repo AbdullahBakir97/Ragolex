@@ -22,6 +22,7 @@ from ragolex.core.logging_config import configure_logging
 from ragolex.core.tracing import setup_tracing
 from ragolex.dns.resolver import DnsTxtResolver
 from ragolex.domain.chunking import DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP_SIZE
+from ragolex.domain.embedder import embedding_version
 from ragolex.domain.models import DEFAULT_TENANT, MEMBER_ROLES, SCOPES
 from ragolex.embeddings.factory import create_embedder
 from ragolex.evaluation.dataset import Dataset, DatasetError, load_dataset
@@ -108,6 +109,69 @@ async def _resize_embeddings() -> int:
           f"vectors were cleared: index your projects again to embed them with "
           f"{settings.EMBEDDING_MODEL}.")
     return 0
+
+
+async def _reembed(args: argparse.Namespace) -> int:
+    """`ragolex reembed`: make every stale embedding again, project by project.
+
+    Stale means made with another model, vector length or document prefix
+    than configured now, or before that was recorded. Each batch is committed,
+    so an interrupted run continues where it stopped; search keeps working
+    meanwhile, with the old vectors of chunks not done yet.
+    """
+    settings = get_settings()
+    embedder = create_embedder(settings)
+    if embedder is None:
+        print("No embedding model is configured: set OPENAI_API_KEY, or EMBEDDING_BASE_URL "
+              "for an OpenAI-compatible server such as Ollama.", file=sys.stderr)
+        return FAILED
+    engine = create_engine(settings.DATABASE_URL)
+    try:
+        if await stored_embedding_dimensions(engine) != settings.EMBEDDING_DIMENSIONS:
+            print("The database is unreachable, not migrated yet (run `alembic upgrade head`), "
+                  "or its vectors have another length than EMBEDDING_DIMENSIONS (run "
+                  "`ragolex resize-embeddings`).", file=sys.stderr)
+            return FAILED
+        async with create_session_factory(engine)() as session:
+            tenants = await SqlUnitOfWork(session).tenants.list_all()
+            if args.tenant:
+                tenants = [tenant for tenant in tenants if tenant.name == args.tenant]
+                if not tenants:
+                    print(f"There is no tenant {args.tenant!r}.", file=sys.stderr)
+                    return FAILED
+            found = done = 0
+            for tenant in tenants:
+                uow = SqlUnitOfWork(session, tenant.id)
+                names = args.project or [project.name for project in
+                                         await uow.projects.list_all(offset=0, limit=100_000)]
+                for name in names:
+                    if await uow.projects.get_by_name(name) is None:
+                        continue  # --project names a project of another tenant
+                    found += 1
+                    service = IndexingService(uow=uow, embedder=embedder,
+                                              batch_size=settings.EMBEDDING_BATCH_SIZE)
+                    stale = await service.count_stale(name)
+                    label = f"{tenant.name}/{name}"
+                    if not stale:
+                        print(f"{label}: up to date.", flush=True)
+                        continue
+
+                    async def progress(embedded: int, label: str = label,
+                                       stale: int = stale) -> None:
+                        print(f"{label}: {min(embedded, stale)} of {stale} chunks", flush=True)
+
+                    result = await service.index(name, on_batch=progress, stale_too=True)
+                    done += result.embedded_count
+                    print(f"{label}: {result.embedded_count} chunks embedded again.", flush=True)
+            if args.project and not found:
+                print("None of the projects named exist"
+                      + (f" in {args.tenant}." if args.tenant else "."), file=sys.stderr)
+                return FAILED
+    finally:
+        await embedder.aclose()
+        await engine.dispose()
+    print(f"Done: {done} chunks embedded again with {embedding_version(embedder)!r}.")
+    return PASSED
 
 
 async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -> dict:
@@ -816,6 +880,17 @@ def main(argv: list[str] | None = None) -> int:
         description="Change the database's vector size to EMBEDDING_DIMENSIONS. Stored vectors "
                     "are cleared, because vectors of another model cannot be compared with new "
                     "ones; the chunks stay, and indexing embeds them again.")
+    reembed = commands.add_parser(
+        "reembed",
+        help="embed chunks again after changing the embedding model or its prefixes",
+        description="Embed again every chunk whose embedding was made with another "
+                    "EMBEDDING_MODEL, EMBEDDING_DIMENSIONS or EMBEDDING_DOCUMENT_PREFIX than "
+                    "set now (or before this was recorded), project by project, with progress. "
+                    "Each batch is saved: run it again after an interruption and it continues. "
+                    "Search keeps working meanwhile.")
+    reembed.add_argument("--tenant", help="only this tenant's projects (default: every tenant)")
+    reembed.add_argument("--project", action="append",
+                         help="only this project; may be given more than once (default: all)")
     evaluate = commands.add_parser(
         "eval",
         help="measure how well search finds the sources that answer a dataset's questions",
@@ -1023,6 +1098,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_export_feedback(args))
     if args.command == "tune":
         return asyncio.run(_tune(args))
+    if args.command == "reembed":
+        return asyncio.run(_reembed(args))
     if args.command == "eval":
         if args.overlap_size >= args.chunk_size:
             parser.error("--overlap-size must be smaller than --chunk-size")

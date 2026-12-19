@@ -102,3 +102,46 @@ async def test_unknown_project_or_file(uow):
         await service.index("missing")
     with pytest.raises(FileNotFound):
         await service.index("p1", file_key="missing.txt")
+
+
+async def test_chunks_are_embedded_with_the_document_prefix_and_its_version(uow):
+    await add_chunks(uow, "a_1.txt", ["alpha", "beta"])
+    embedder = FakeEmbedder(document_prefix="search_document: ")
+
+    await IndexingService(uow, embedder, batch_size=10).index("p1")
+
+    assert embedder.calls == [["search_document: alpha", "search_document: beta"]]
+    assert {row.embedded_with for row in uow.chunks.rows} == {
+        f"fake-embedder|{embedder.dimensions}|search_document: "}
+
+
+async def test_stale_embeddings_are_made_again_only_when_asked(uow):
+    await add_chunks(uow, "a_1.txt", ["alpha", "beta"])
+    await IndexingService(uow, FakeEmbedder(), batch_size=10).index("p1")
+    prefixed = FakeEmbedder(document_prefix="search_document: ")
+    service = IndexingService(uow, prefixed, batch_size=1)
+
+    assert await service.count_stale("p1") == 2
+    assert (await service.index("p1")).embedded_count == 0  # not stale_too: nothing missing
+    again = await service.index("p1", stale_too=True)
+    after = await service.index("p1", stale_too=True)
+
+    assert (again.embedded_count, after.embedded_count) == (2, 0)
+    assert prefixed.calls == [["search_document: alpha"], ["search_document: beta"]]
+    assert await service.count_stale("p1") == 0
+
+
+async def test_embeddings_without_a_recorded_version_are_stale(uow):
+    await add_chunks(uow, "a_1.txt", ["alpha"])
+    [row] = uow.chunks.rows
+    row.embedding = [1.0] * 3  # embedded before versions were kept
+
+    service = IndexingService(uow, FakeEmbedder(), batch_size=10)
+
+    assert await service.count_stale("p1") == 1
+    assert (await service.index("p1", stale_too=True)).embedded_count == 1
+
+
+async def test_counting_stale_chunks_of_an_unknown_project(uow):
+    with pytest.raises(ProjectNotFound):
+        await IndexingService(uow, FakeEmbedder(), batch_size=1).count_stale("nope")
