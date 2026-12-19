@@ -39,7 +39,7 @@ Any Linux machine with Docker Engine and the compose plugin. Once:
    sudo -u deploy cp .env.example /home/deploy/ragolex/.env   # then fill it in
    ```
 
-3. Put what differs from the default stack in `compose.override.yaml` in the same folder, which Docker Compose reads with `compose.yaml`: for example the database password, ports bound to 127.0.0.1 behind a reverse proxy that terminates TLS, or `METRICS_TOKEN`. Deployments replace `compose.yaml` and `deploy.sh` with the release's, and never touch `.env` or `compose.override.yaml`.
+3. Put what differs from the default stack in `compose.override.yaml` in the same folder, which Docker Compose reads with `compose.yaml`: for example the database password, or `METRICS_TOKEN`. Ports are published on 127.0.0.1 only, which suits a reverse proxy on the same host that terminates TLS; set `PUBLISH_ADDRESS` in `.env` only when the proxy runs elsewhere (see [Docker ports](configuration.md#docker-ports)). Deployments replace `compose.yaml` and `deploy.sh` with the release's, and never touch `.env` or `compose.override.yaml`.
 
 ## GitHub environments
 

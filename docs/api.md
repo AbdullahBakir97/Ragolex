@@ -39,6 +39,8 @@ A key is shown once, when it is created; the server keeps only its SHA-256, and 
 | Unknown or revoked key | `401` | `{"signal": "api_key_invalid"}` |
 | The key lacks the route's scope | `403` | `{"signal": "api_key_scope_missing"}` |
 
+A `read` key changes nothing: every endpoint that writes (uploads, processing, settings, metadata, tags, deletions, sources, webhooks...) needs `write`, `ask` or `admin`, and a test calls each of them with a `read` key to keep it so. The only `POST`s a `read` key may send are searches and lookups (`/search`, `/find`), the MCP server (whose tools for it only read), and signing out. Keys are stored as hashes, and never logged: access lines show the path without its query string, and keys travel in headers, which are not logged.
+
 `GET /api/v1/me` shows the tenant and scopes of the key used. With an `admin` key, a tenant manages its own keys:
 
 ```bash
