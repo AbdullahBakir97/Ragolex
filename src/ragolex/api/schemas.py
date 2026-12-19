@@ -29,6 +29,7 @@ from ragolex.domain.chunking import (
 )
 from ragolex.domain.file_metadata import MetadataError, clean_metadata
 from ragolex.domain.globs import MAX_PATTERN_LENGTH, MAX_PATTERNS
+from ragolex.domain.globs import check as check_patterns
 from ragolex.domain.models import ReviewGrade, SearchFilters
 from ragolex.domain.signals import ResponseSignal
 from ragolex.domain.tags import MAX_TAGS_PER_FILE, normalize_tags
@@ -1263,6 +1264,25 @@ DEFAULT_CONNECTED_URLS = {"notion": "https://www.notion.so/",
 
 GlobPattern = Annotated[str, Field(min_length=1, max_length=MAX_PATTERN_LENGTH,
                                    pattern=r"^[^\x00-\x1f]+$")]
+INCLUDE_DESCRIPTION = (
+    "GitHub only: the files to keep, by pattern as .gitignore writes them: \"*.py\" in any "
+    "folder, \"tools/**/*.py\" from the repository's root, \"data/\" every file in a data "
+    "folder; \"!\" takes back an earlier match. Of any readable type: documents, source code, "
+    "data (JSON, CSV, YAML, TOML) and scripts (PowerShell, shell). Empty keeps the repository's "
+    "documents.")
+EXCLUDE_DESCRIPTION = (
+    "GitHub only: files to leave out, by pattern as .gitignore writes them, whatever include "
+    "says: \"confidential\" or \"confidential/\" a folder of that name at any depth and "
+    "everything in it, \"/drafts\" only at the root, \"*.secret.json\" such files anywhere. "
+    "They are never fetched, so they never reach the server, and files already stored that a "
+    "pattern covers are deleted at the next sync. A \"!\" pattern cannot take back a file "
+    "whose folder is excluded, as in git, and is refused.")
+
+
+def checked_patterns(patterns: list[str]) -> list[str]:
+    """The patterns, if each does what it says (domain.globs.check); a 422 otherwise."""
+    check_patterns(patterns)  # PatternError is a ValueError: a 422 that says why
+    return patterns
 
 
 class SourceRequest(BaseModel):
@@ -1292,17 +1312,11 @@ class SourceRequest(BaseModel):
         description="Sync again after this many hours; 0 syncs only when asked.")
     tags: Tags = Field(default_factory=list, description="Given to the pages it stores.")
     include: list[GlobPattern] = Field(
-        default_factory=list, max_length=MAX_PATTERNS,
-        description="GitHub only: the files to keep, by glob pattern from the repository's root "
-                    "(\"*.py\" in any folder, \"tools/**/*.py\", \"data/*.json\"), of any "
-                    "readable type: documents, source code, data (JSON, CSV, YAML, TOML) and "
-                    "scripts (PowerShell, shell). Empty keeps the repository's documents.",
-        examples=[["**/*.md", "**/*.py", "data/**/*.json"]])
+        default_factory=list, max_length=MAX_PATTERNS, description=INCLUDE_DESCRIPTION,
+        examples=[["*.md", "*.py", "data/**/*.json"]])
     exclude: list[GlobPattern] = Field(
-        default_factory=list, max_length=MAX_PATTERNS,
-        description="GitHub only: files to leave out, by glob pattern, whatever include says. "
-                    "They are never fetched, so confidential folders never reach the server: "
-                    "\"confidential/**\".", examples=[["confidential/**", "*.secret.json"]])
+        default_factory=list, max_length=MAX_PATTERNS, description=EXCLUDE_DESCRIPTION,
+        examples=[["confidential/", "*.secret.json"]])
     max_file_kb: int | None = Field(
         default=None, ge=1, le=1024 * 1024,
         description="GitHub only: leave out files larger than this many kilobytes; empty keeps "
@@ -1314,6 +1328,11 @@ class SourceRequest(BaseModel):
         if url is not None and len(str(url)) > 2000:
             raise ValueError("the URL is longer than 2000 characters")
         return url
+
+    @field_validator("include", "exclude")
+    @classmethod
+    def check_patterns(cls, patterns: list[str]) -> list[str]:
+        return checked_patterns(patterns)
 
     @model_validator(mode="after")
     def check_kind(self) -> "SourceRequest":

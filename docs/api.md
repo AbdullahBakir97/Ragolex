@@ -786,19 +786,27 @@ By default a `github` source keeps the repository's documents only. Three option
 | `exclude` | `[]` | Leaves out the files matching any of these patterns, whatever `include` says. **Paths are matched before anything is fetched**, so an excluded file never reaches the server: use it for confidential folders |
 | `max_file_kb` | the upload limit | Leaves out files larger than this many kilobytes, also before fetching them |
 
-Patterns follow `.gitignore`, from the repository's root (not from the source's folder):
-- A pattern without a slash matches a file name in any folder: `*.py`.
-- A pattern with a slash matches the path: `data/*.json` matches the JSON files right in `data`, `docs/**/*.md` every Markdown file in `docs` and the folders under it, and `confidential/**` or `confidential/` everything under `confidential`.
+Patterns follow [`.gitignore`'s rules](https://git-scm.com/docs/gitignore#_pattern_format) exactly, matched against paths from the repository's root (not from the source's folder):
+
+- A pattern with no slash, or only a trailing one, matches a name **at any depth**: `*.py`, `confidential`, `private/`.
+- A pattern with a slash at the start or in the middle is anchored to the root: `/drafts`, `docs/*.md`.
+- A trailing slash matches folders only: `private/` matches `docs/private/`, not a file named `private`.
+- A pattern that matches a folder matches **everything under it**: `confidential`, `confidential/`, `secrets*` and `**/private` all leave out those folders' files, wherever the folders are.
+- `*`, `?` and `[...]` never match a `/`. `**/` at the start matches in every folder, `/**` at the end everything inside, `/**/` in the middle any folders or none (`docs/**/*.md`).
+- `!` takes back what an earlier pattern matched; the last matching pattern decides: `["*.md", "!README.md"]`. As in git, a file cannot be taken back once its folder is matched, so `["confidential/", "!confidential/public.md"]` is refused with `422` rather than silently doing nothing; to keep one folder of an excluded one, match the files instead (`["docs/**", "!docs/public/", "!docs/public/**"]`).
+- A pattern that matches nothing (empty, a lone `!`, or a `#` comment) is refused with `422`; `\#` and `\!` match a name that starts with `#` or `!`.
 - Matching ignores case.
+
+`include` patterns follow the same rules: a folder pattern (`docs`, `tools/`) keeps every readable file under it.
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/projects/game/sources -H "Content-Type: application/json" \
   -d '{"kind": "github", "url": "https://github.com/acme/game",
        "include": ["*.md", "*.py", "data/**/*.json", "config/*.yaml", "tools/*.ps1"],
-       "exclude": ["confidential/**", "**/secrets/**"], "max_file_kb": 512}'
+       "exclude": ["confidential", "secrets/"], "max_file_kb": 512}'
 ```
 
-Files keep their names and extensions (`acme_game_blob_main_tools_build.py`), so each is read by its own reader: code by its definitions, data and scripts as text. Each file's [metadata](#file-metadata) holds its `repository` and `path`. A file deleted from the repository, or no longer kept by the patterns, leaves the project at the next sync, with its chunks. To change a source's patterns, add it again with the new ones and remove the old one.
+Files keep their names and extensions (`acme_game_blob_main_tools_build.py`), so each is read by its own reader: code by its definitions, data and scripts as text. Each file's [metadata](#file-metadata) holds its `repository` and `path`. A file deleted from the repository, or no longer kept by the patterns, leaves the project at the next sync, with its chunks; a file an `exclude` pattern covers leaves even when that sync fails, so widening an exclusion never leaves a confidential file searchable. To change a source's patterns, add it again with the new ones and remove the old one.
 
 ### Notion and Google Drive
 

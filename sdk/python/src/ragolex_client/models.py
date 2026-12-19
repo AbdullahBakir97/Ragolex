@@ -786,8 +786,8 @@ class SourceRequest(Model):
     max_pages: int = Field(default=50, description='Most pages to keep.')
     sync_interval_hours: int = Field(default=24, description='Sync again after this many hours; 0 syncs only when asked.')
     tags: list[str] | None = Field(default=None, description='Given to the pages it stores.')
-    include: list[str] | None = Field(default=None, description='GitHub only: the files to keep, by glob pattern from the repository\'s root ("*.py" in any folder, "tools/**/*.py", "data/*.json"), of any readable type: documents, source code, data (JSON, CSV, YAML, TOML) and scripts (PowerShell, shell). Empty keeps the repository\'s documents.')
-    exclude: list[str] | None = Field(default=None, description='GitHub only: files to leave out, by glob pattern, whatever include says. They are never fetched, so confidential folders never reach the server: "confidential/**".')
+    include: list[str] | None = Field(default=None, description='GitHub only: the files to keep, by pattern as .gitignore writes them: "*.py" in any folder, "tools/**/*.py" from the repository\'s root, "data/" every file in a data folder; "!" takes back an earlier match. Of any readable type: documents, source code, data (JSON, CSV, YAML, TOML) and scripts (PowerShell, shell). Empty keeps the repository\'s documents.')
+    exclude: list[str] | None = Field(default=None, description='GitHub only: files to leave out, by pattern as .gitignore writes them, whatever include says: "confidential" or "confidential/" a folder of that name at any depth and everything in it, "/drafts" only at the root, "*.secret.json" such files anywhere. They are never fetched, so they never reach the server, and files already stored that a pattern covers are deleted at the next sync. A "!" pattern cannot take back a file whose folder is excluded, as in git, and is refused.')
     max_file_kb: int | None = Field(default=None, description="GitHub only: leave out files larger than this many kilobytes; empty keeps the server's upload limit (FILE_MAX_SIZE).")
 
 

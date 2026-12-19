@@ -116,6 +116,9 @@ class NotionCrawler:
 
     removes_missing = True
 
+    def left_out(self, url: str, start_url: str, options: CrawlOptions) -> bool:
+        return False  # No file patterns for this kind.
+
     def __init__(self, *, api_url: str = API_URL, timeout_seconds: float = 15.0,
                  max_bytes: int = 10 * 1024 * 1024,
                  http_client: httpx2.AsyncClient | None = None):

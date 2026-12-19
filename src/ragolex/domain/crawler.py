@@ -59,4 +59,13 @@ class Crawler(Protocol):
         """
         ...
 
+    def left_out(self, url: str, start_url: str, options: CrawlOptions) -> bool:
+        """Whether ``options`` now leave out a page stored from ``url``.
+
+        A page an exclude pattern covers is deleted at the next sync, even
+        one that fails, so widening an exclusion never leaves files behind.
+        Kinds without patterns answer False.
+        """
+        ...
+
     async def aclose(self) -> None: ...

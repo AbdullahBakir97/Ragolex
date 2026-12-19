@@ -6,7 +6,7 @@ import httpx2
 import pytest
 
 from ragolex.connectors.feed import FeedCrawler, normalize_feed
-from ragolex.connectors.github import GitHubCrawler, parse_repository
+from ragolex.connectors.github import GitHubCrawler, page_path, parse_repository
 from ragolex.core.errors import CrawlFailed
 from ragolex.domain.crawler import CrawlOptions
 
@@ -293,3 +293,90 @@ def test_include_keeps_code_data_and_scripts_and_exclude_is_never_fetched():
     fetched = [path.removeprefix("/repos/acme/game/contents/") for path in requests]
     assert not any(path.startswith("confidential") for path in fetched)
     assert "tools/big.py" not in fetched and "art/model.blend" not in fetched
+
+
+# A repository with folders an exclusion must keep out, whatever their depth.
+PRIVATE_TREE = {"tree": [
+    {"path": path, "type": "blob", "size": 10} for path in [
+        "README.md", "confidential/plan.md", "docs/confidential/notes.md", "confidential.md",
+        "private/a.md", "docs/private/salaries.md", "docs/private.md",
+        "secrets/keys.md", "config/secrets-prod/keys.md", "secrets.md", "docs/guide.md",
+        "build/out.md", "src/build/notes.md"]]}
+
+
+def private_repository():
+    fetched = []
+
+    def handler(request):
+        path = request.url.path
+        if path == "/repos/acme/game":
+            return httpx2.Response(200, json={"default_branch": "main"})
+        if path == "/repos/acme/game/git/trees/main":
+            return httpx2.Response(200, json=PRIVATE_TREE)
+        fetched.append(path.removeprefix("/repos/acme/game/contents/"))
+        return httpx2.Response(200, content=b"# content")
+
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    return GitHubCrawler(http_client=client), fetched
+
+
+@pytest.mark.parametrize(("exclude", "left_out"), [
+    # The three leaks found in review, verbatim, first.
+    (["confidential"], {"confidential/plan.md", "docs/confidential/notes.md"}),
+    (["private/"], {"private/a.md", "docs/private/salaries.md"}),
+    (["secrets*"], {"secrets/keys.md", "config/secrets-prod/keys.md", "secrets.md"}),
+    (["confidential/"], {"confidential/plan.md", "docs/confidential/notes.md"}),
+    (["**/private"], {"private/a.md", "docs/private/salaries.md"}),
+    (["/build"], {"build/out.md"}),
+    (["docs/*"], {"docs/confidential/notes.md", "docs/private/salaries.md", "docs/private.md",
+                  "docs/guide.md"}),
+    (["*.md", "!README.md"], set(path["path"] for path in PRIVATE_TREE["tree"]) - {
+        "README.md"}),
+])
+def test_excluded_files_are_neither_listed_nor_fetched(exclude, left_out):
+    crawler, fetched = private_repository()
+
+    pages = collect(crawler, "https://github.com/acme/game",
+                    options=CrawlOptions(exclude=tuple(exclude)))
+
+    every = {entry["path"] for entry in PRIVATE_TREE["tree"]}
+    assert set(paths(pages)) == every - left_out
+    assert set(fetched) == every - left_out
+    assert not left_out & set(fetched)
+
+
+def test_include_folders_keep_everything_under_them():
+    crawler, fetched = private_repository()
+
+    pages = collect(crawler, "https://github.com/acme/game",
+                    options=CrawlOptions(include=("docs",), exclude=("private",)))
+
+    assert sorted(paths(pages)) == ["docs/confidential/notes.md", "docs/guide.md",
+                                    "docs/private.md"]
+
+
+@pytest.mark.parametrize(("url", "start", "path"), [
+    ("https://github.com/acme/game/blob/main/docs/private/a.md", "https://github.com/acme/game",
+     "docs/private/a.md"),
+    ("https://github.com/acme/game/blob/main/a%20b.md", "https://github.com/acme/game", "a b.md"),
+    ("https://github.com/acme/game/blob/v2/docs/a.md",
+     "https://github.com/acme/game/tree/v2/docs", "docs/a.md"),
+    ("https://github.com/acme/game/blob/v1/docs/a.md",
+     "https://github.com/acme/game/tree/v2/docs", None),
+    ("https://github.com/acme/other/blob/main/a.md", "https://github.com/acme/game", None),
+    ("https://docs.example.com/a.md", "https://github.com/acme/game", None),
+])
+def test_a_stored_page_knows_its_repository_path(url, start, path):
+    assert page_path(url, start) == path
+
+
+def test_a_stored_page_an_exclusion_now_covers_is_left_out():
+    crawler = GitHubCrawler()
+    options = CrawlOptions(exclude=("private/",))
+
+    assert crawler.left_out("https://github.com/acme/game/blob/main/docs/private/a.md",
+                            "https://github.com/acme/game", options)
+    assert not crawler.left_out("https://github.com/acme/game/blob/main/docs/a.md",
+                                "https://github.com/acme/game", options)
+    assert not FeedCrawler().left_out("https://docs.example.com/private/a",
+                                      "https://docs.example.com/feed.xml", options)

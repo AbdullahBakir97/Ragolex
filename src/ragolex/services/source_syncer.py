@@ -161,14 +161,14 @@ class SourceSyncer:
             known = {page.url: page for page in await uow.sources.pages(source.id)}
             seen: set[str] = set()
             crawler = self.crawlers[source.kind]
+            options = CrawlOptions(include=source.include, exclude=source.exclude,
+                                   max_file_bytes=source.max_file_kb * 1024
+                                   if source.max_file_kb else None)
             try:
                 token = None
                 if source.connection_id is not None:
                     token = await ConnectionService(uow, self.oauth_providers).access_token(
                         source.connection_id, source.kind)
-                options = CrawlOptions(include=source.include, exclude=source.exclude,
-                                       max_file_bytes=source.max_file_kb * 1024
-                                       if source.max_file_kb else None)
                 async for item in crawler.crawl(source.url, source.max_pages, token, options):
                     seen.add(item.url)
                     if not isinstance(item, UnreachablePage):
@@ -180,9 +180,12 @@ class SourceSyncer:
                 logger.exception("Syncing %s failed", source.url)
                 result.error = f"the sync failed unexpectedly ({type(exc).__name__})"
             # Only a complete crawl shows what is gone, and only where pages go away:
-            # a feed lists its latest entries, so older ones stay.
-            if result.error is None and crawler.removes_missing:
-                for url in sorted(known.keys() - seen):
+            # a feed lists its latest entries, so older ones stay. A page the
+            # source's exclude patterns now cover goes in any case, even when
+            # the crawl failed: excluded files must not stay searchable.
+            complete = result.error is None and crawler.removes_missing
+            for url in sorted(known.keys() - seen):
+                if complete or crawler.left_out(url, source.url, options):
                     await self._forget(uow, source, known[url])
                     result.removed += 1
             await self._finish(uow, source, result)
