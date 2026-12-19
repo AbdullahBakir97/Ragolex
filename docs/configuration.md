@@ -24,6 +24,7 @@ Settings are read from `.env` in the repository root (copy it from `.env.example
 | `RERANK_BASE_URL` | `""` | A server with the `POST /rerank` API of Cohere, Jina, vLLM, Infinity or LiteLLM, e.g. `"http://localhost:8080/v1"`; empty turns reranking off |
 | `RERANK_MODEL` | `""` | The reranking model, e.g. `"BAAI/bge-reranker-v2-m3"` |
 | `RERANK_API_KEY` | `""` | Sent as a bearer token when set |
+| `RERANK_API` | `"common"` | `common`: the `POST /rerank` API of Cohere, Jina, vLLM, Infinity and LiteLLM. `tei`: Hugging Face's text-embeddings-inference, as in the compose `rerank` profile ([Reranking on the CPU](#reranking-on-the-cpu)) |
 | `RERANK_CANDIDATES` | `20` | Results reranked per search (1–100); the best `top_k` of them are kept. If the reranker fails, the search order stays and a warning is logged |
 | `AUTH_ENABLED` | `false` | Require an API key or a signed-in user on every request but the welcome and health endpoints; off, every request acts for the tenant `default` with every scope. Turn it on for any server others can reach (see [Authentication](api.md#authentication-and-tenants)) |
 | `SIGNUP_ENABLED` | `true` | With `AUTH_ENABLED`, let anyone sign up with an email and password and get a workspace of their own. Turn it off for a private server; then `ragolex users add` adds accounts (see [User accounts](api.md#user-accounts)) |
@@ -130,6 +131,33 @@ docker compose run --rm app ragolex reembed       # with Docker
 ```
 
 It prints its progress per project, saves each batch, and continues where it stopped when run again. Search keeps working meanwhile, with the old vectors of the chunks not done yet; when it reports `up to date` for every project, all vectors match the settings.
+
+## Reranking on the CPU
+
+A reranker reads the question and each of the best `RERANK_CANDIDATES` results together, and puts them in a better order; it often lifts the right passage into the top few that a search or an answer uses. It needs no GPU: the compose `rerank` profile runs Hugging Face's [text-embeddings-inference](https://github.com/huggingface/text-embeddings-inference) on the CPU, with a small cross-encoder. It is off unless started, and its port is published on this computer only (`127.0.0.1`).
+
+```bash
+docker compose --profile rerank up --build -d
+```
+
+```env
+RERANK_BASE_URL="http://reranker"         # inside the stack; "http://localhost:8081" for an API run with uvicorn
+RERANK_API="tei"
+RERANK_MODEL="BAAI/bge-reranker-base"    # a label in logs and eval reports; the server decides the model
+RERANK_CANDIDATES=20
+# The model the reranker service serves (downloaded on its first start), and its port on this computer:
+RERANK_MODEL_ID="BAAI/bge-reranker-base"
+RERANK_PORT=8081
+```
+
+What it costs on a CPU, measured with ONNX Runtime (which text-embeddings-inference's CPU build is comparable to) on 4 virtual CPUs, reranking 20 passages of about 1,000 characters, as one search does:
+
+| `RERANK_MODEL_ID` | Languages | Memory | Time per search | Notes |
+|---|---|---|---|---|
+| `cross-encoder/ms-marco-MiniLM-L-6-v2` | English | about 0.4 GB | about 0.25 s | The fastest; good for English documents |
+| `BAAI/bge-reranker-base` (default) | English, Chinese | about 1.9 GB | about 1.8 s | Better ordering; the profile's default |
+
+For documents in several languages, `BAAI/bge-reranker-v2-m3` is multilingual, but about twice the size of `bge-reranker-base`: expect about twice its memory and time (not measured here). Times grow with the number of candidates and their length, and shrink with more cores; set `RERANK_CANDIDATES` lower (10) to halve them. Passages longer than the model reads (512 tokens) are cut, not refused. Each search waits for the reranker, so on a slow machine prefer the small model; if the reranker fails or is down, searches keep their own order and a warning is logged. Measure the gain on your documents with `ragolex eval` with and without it (see [Evaluation](evaluation.md)).
 
 ## Changing the embedding model
 

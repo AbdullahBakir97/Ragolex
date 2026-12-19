@@ -75,3 +75,92 @@ def test_reranking_is_off_without_a_server(monkeypatch):
     monkeypatch.setenv("RERANK_MODEL", "bge-reranker")
     get_settings.cache_clear()
     assert create_reranker(get_settings()).model == "bge-reranker"
+
+
+class TeiLikeServer:
+    """A local server answering like text-embeddings-inference's POST /rerank.
+
+    It follows TEI's OpenAPI schema (docs/openapi.json, v1.9.3): ``query`` and
+    ``texts`` are required, and the reply is a bare list of {index, score},
+    best first. Scores are the share of the query's words in each text.
+    """
+
+    def __init__(self):
+        import http.server
+        import threading
+
+        received = self.received = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                received.append((self.path, body))
+                if self.path != "/rerank" or not {"query", "texts"} <= body.keys():
+                    self.send_response(422)
+                    self.end_headers()
+                    return
+                words = set(body["query"].lower().split())
+                scores = [len(words & set(text.lower().split())) / len(words)
+                          for text in body["texts"]]
+                ranks = sorted(({"index": i, "score": s} for i, s in enumerate(scores)),
+                               key=lambda rank: -rank["score"])
+                payload = json.dumps(ranks).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def tei():
+    server = TeiLikeServer()
+    yield server
+    server.close()
+
+
+async def test_a_text_embeddings_inference_server_is_spoken_to_in_its_own_shape(tei):
+    reranker = HTTPReranker(base_url=tei.url, model="BAAI/bge-reranker-base", api="tei")
+    try:
+        scores = await reranker.rerank("where are vectors stored",
+                                       ["cats sleep", "vectors are stored in postgres"])
+    finally:
+        await reranker.aclose()
+
+    # TEI answers best first; the scores come back in the passages' order.
+    assert scores == [0.0, 0.75]
+    [(path, body)] = tei.received
+    assert path == "/rerank"
+    assert body == {"query": "where are vectors stored",
+                    "texts": ["cats sleep", "vectors are stored in postgres"],
+                    "truncate": True, "raw_scores": False}
+
+
+async def test_the_common_shape_is_refused_by_a_tei_server(tei):
+    reranker = HTTPReranker(base_url=tei.url, model="m")
+    try:
+        with pytest.raises(RerankFailed):
+            await reranker.rerank("q", ["a"])
+    finally:
+        await reranker.aclose()
+
+
+def test_rerank_api_is_common_unless_set(monkeypatch):
+    monkeypatch.setenv("RERANK_BASE_URL", "http://reranker")
+    get_settings.cache_clear()
+    assert create_reranker(get_settings()).api == "common"
+
+    monkeypatch.setenv("RERANK_API", "tei")
+    get_settings.cache_clear()
+    assert create_reranker(get_settings()).api == "tei"

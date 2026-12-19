@@ -105,6 +105,12 @@ class Settings(BaseSettings):
         default=None, description="A server with the common POST /rerank API (Cohere, Jina, "
                                   "vLLM, Infinity); empty turns reranking off")
     RERANK_MODEL: str = ""
+    RERANK_API: Literal["common", "tei"] = Field(
+        default="common",
+        description="common: the POST /rerank API of Cohere, Jina, vLLM and Infinity "
+                    "(documents in, results out); tei: Hugging Face's "
+                    "text-embeddings-inference (texts in, a list of scores out), as in the "
+                    "compose rerank profile")
     RERANK_API_KEY: str = ""
     RERANK_CANDIDATES: int = Field(
         default=20, ge=1, le=100, description="Results reranked per search; the best top_k stay")
