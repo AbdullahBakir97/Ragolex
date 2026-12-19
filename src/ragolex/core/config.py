@@ -68,6 +68,16 @@ class Settings(BaseSettings):
         description="Vector length; must match the chunks.embedding column")
     EMBEDDING_BATCH_SIZE: int = Field(default=64, gt=0, le=2048,
                                       description="Texts sent per embedding request")
+    # Models trained with task prefixes (nomic-embed-text, e5, bge) embed
+    # questions and passages differently: "search_query: " and
+    # "search_document: " for nomic-embed-text. After changing either, run
+    # `ragolex reembed` so stored vectors match.
+    EMBEDDING_QUERY_PREFIX: str = Field(
+        default="", max_length=200,
+        description="Put before every search query and question when it is embedded")
+    EMBEDDING_DOCUMENT_PREFIX: str = Field(
+        default="", max_length=200,
+        description="Put before every chunk's text when it is embedded")
 
     # Answers come from the OpenAI API, or from any OpenAI-compatible server
     # when LLM_BASE_URL is set; it may differ from the embedding server.

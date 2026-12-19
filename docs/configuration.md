@@ -12,6 +12,8 @@ Settings are read from `.env` in the repository root (copy it from `.env.example
 | `EMBEDDING_MODEL` | `"text-embedding-3-small"` | Embedding model name |
 | `EMBEDDING_DIMENSIONS` | `1536` | Length of each vector, up to 2000; must match the embedding model. See [Changing the embedding model](#changing-the-embedding-model) |
 | `EMBEDDING_BATCH_SIZE` | `64` | Chunks sent per embedding request while indexing |
+| `EMBEDDING_QUERY_PREFIX` | `""` | Put before every search query and question when it is embedded, for models trained with task prefixes: `"search_query: "` for `nomic-embed-text`. See [Task prefixes](#task-prefixes) |
+| `EMBEDDING_DOCUMENT_PREFIX` | `""` | Put before every chunk's text when it is embedded: `"search_document: "` for `nomic-embed-text`. Run `ragolex reembed` after changing it |
 | `LLM_BASE_URL` | `""` | OpenAI-compatible server for answers, e.g. `"http://localhost:11434/v1"` for Ollama; empty means OpenAI. Independent of `EMBEDDING_BASE_URL` |
 | `LLM_MODEL` | `"gpt-4.1-mini"` | Chat model that writes answers |
 | `LLM_MAX_TOKENS` | `1024` | Most tokens the model may write per answer |
@@ -102,6 +104,29 @@ LLM_OUTPUT_PRICE_PER_MILLION=0
 
 GitHub Models, which earlier versions of this guide described, was retired by GitHub on July 30, 2026; `models.github.ai` no longer serves models.
 
+## Task prefixes
+
+Some embedding models are trained to embed a question and a passage differently, and expect a word in front of the text that says which it is. Without it they still work, but find less. Set both prefixes for such a model:
+
+| Model | `EMBEDDING_QUERY_PREFIX` | `EMBEDDING_DOCUMENT_PREFIX` |
+|---|---|---|
+| `nomic-embed-text` | `"search_query: "` | `"search_document: "` |
+| e5 models (`multilingual-e5-*`, `e5-*-v2`) | `"query: "` | `"passage: "` |
+| bge v1.5 models (English) | `"Represent this sentence for searching relevant passages: "` | `""` |
+| OpenAI, `mxbai-embed-large` and most others | `""` | `""` |
+
+The query prefix is used for searches, questions and the evaluation's questions; the document prefix for every chunk that is indexed. Full-text search and the reranker see the text without them. Mind the space at the end of each prefix, and the quotes that keep it in `.env`.
+
+Each stored vector remembers the model, vector length and document prefix it was made with. After changing the document prefix (or the model), embed the stale vectors again:
+
+```bash
+ragolex reembed                                   # every project of every tenant
+ragolex reembed --tenant acme --project handbook  # one project
+docker compose run --rm app ragolex reembed       # with Docker
+```
+
+It prints its progress per project, saves each batch, and continues where it stopped when run again. Search keeps working meanwhile, with the old vectors of the chunks not done yet; when it reports `up to date` for every project, all vectors match the settings.
+
 ## Changing the embedding model
 
 Vectors from different models cannot be compared, so after changing `EMBEDDING_MODEL` every project has to be indexed again; its chunks stay. When the new model's vectors have another length, the database's vector column changes too:
@@ -114,7 +139,7 @@ Vectors from different models cannot be compared, so after changing `EMBEDDING_M
   docker compose run --rm app ragolex resize-embeddings  # with Docker
   ```
 
-Then start the app and index each project again; the web app offers this with **Index now**.
+Then start the app and index each project again; the web app offers this with **Index now**, and `ragolex reembed` does it for every project at once. When the new model has vectors of the same length, nothing is cleared: run `ragolex reembed` and search keeps working while it replaces the old vectors.
 
 ## Docker ports
 

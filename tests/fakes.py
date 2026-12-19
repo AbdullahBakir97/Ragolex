@@ -171,6 +171,7 @@ class StoredChunk:
     file: FileRecord
     chunk: Chunk
     embedding: list[float] | None = None
+    embedded_with: str | None = None
 
 
 def cosine_similarity(a: Sequence[float], b: Sequence[float]) -> float:
@@ -199,17 +200,27 @@ class FakeChunks:
     async def count_for_project(self, project_id: int) -> int:
         return sum(row.file.project_id == project_id for row in self.rows)
 
+    def _to_embed(self, project_id: int, file_id: int | None,
+                  stale_for: str | None) -> list[StoredChunk]:
+        return [row for row in self.rows
+                if row.file.project_id == project_id and file_id in (None, row.file.id)
+                and (row.embedding is None
+                     or (stale_for is not None and row.embedded_with != stale_for))]
+
     async def list_unembedded(self, project_id: int, *, file_id: int | None,
-                              limit: int) -> list[UnembeddedChunk]:
-        pending = [row for row in self.rows
-                   if row.file.project_id == project_id and row.embedding is None
-                   and file_id in (None, row.file.id)]
+                              limit: int, stale_for: str | None = None) -> list[UnembeddedChunk]:
+        pending = self._to_embed(project_id, file_id, stale_for)
         return [UnembeddedChunk(id=row.id, text=row.chunk.text) for row in pending[:limit]]
 
-    async def set_embeddings(self, embeddings: Mapping[int, Sequence[float]]) -> None:
+    async def count_unembedded(self, project_id: int, *, stale_for: str | None = None) -> int:
+        return len(self._to_embed(project_id, None, stale_for))
+
+    async def set_embeddings(self, embeddings: Mapping[int, Sequence[float]],
+                             version: str | None = None) -> None:
         for row in self.rows:
             if row.id in embeddings:
                 row.embedding = list(embeddings[row.id])
+                row.embedded_with = version
 
     async def count_embedded_for_project(self, project_id: int) -> int:
         return sum(row.file.project_id == project_id and row.embedding is not None
@@ -1422,8 +1433,11 @@ class FakeEmbedder:
 
     model = "fake-embedder"
 
-    def __init__(self, dimensions: int = EMBEDDING_DIMENSIONS, fail_on_call: int | None = None):
+    def __init__(self, dimensions: int = EMBEDDING_DIMENSIONS, fail_on_call: int | None = None,
+                 query_prefix: str = "", document_prefix: str = ""):
         self.dimensions = dimensions
+        self.query_prefix = query_prefix
+        self.document_prefix = document_prefix
         self.fail_on_call = fail_on_call
         self.calls: list[list[str]] = []
 
