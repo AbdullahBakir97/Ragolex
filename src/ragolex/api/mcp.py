@@ -61,7 +61,9 @@ TAGS = {"type": "array", "items": {"type": "string", "maxLength": 64},
         "maxItems": MAX_TAGS_PER_FILE,
         "description": "Only use files with at least one of these tags (see list_files)."}
 FILE_IDS = {"type": "array", "items": {"type": "string", "maxLength": 255}, "maxItems": 100,
-            "description": "Only use these files, by their ids from list_files."}
+            "description": "Only use these files, by file id: the file_id that list_files and "
+                           "find (target \"files\") return, such as "
+                           "\"a1b2c3d4e5f6_decisions.md\", not the file's name."}
 METADATA = {"type": "object", "maxProperties": 10,
             "additionalProperties": {"type": ["string", "number", "boolean"]},
             "description": "Only use passages whose metadata has all these values: the "
@@ -75,11 +77,13 @@ FILE_METADATA = {**METADATA, "description": "Only files whose own metadata has a
                                             "values, e.g. {\"kind\": \"decision\"}."}
 STATUSES = {"type": "array", "items": {"type": "string", "maxLength": 64}, "maxItems": 20}
 EXCLUDE_STATUS = {**STATUSES, "description": "Leave out passages whose metadata status is one "
-                                              "of these, e.g. [\"superseded\"]; [] none. Left "
-                                              "out: the server's default."}
+                                              "of these, whatever its case, e.g. "
+                                              "[\"superseded\"]; [] none. Left out: the "
+                                              "server's default."}
 DEMOTE_STATUS = {**STATUSES, "description": "Rank passages whose metadata status is one of "
-                                             "these lower, e.g. [\"superseded\", \"done\"]; [] "
-                                             "none. Left out: the server's default."}
+                                             "these lower, whatever its case, e.g. "
+                                             "[\"superseded\", \"done\"]; [] none. Left out: "
+                                             "the server's default."}
 FILTERS = {"tags": TAGS, "file_ids": FILE_IDS, "metadata": METADATA,
            "max_per_file": MAX_PER_FILE, "exclude_status": EXCLUDE_STATUS,
            "demote_status": DEMOTE_STATUS}
@@ -239,7 +243,8 @@ TOOLS = [
          {"type": "object", "properties": {
              "project": PROJECT,
              "file_id": {"type": "string", "minLength": 1, "maxLength": 255,
-                         "description": "The file's id."},
+                         "description": "The file's id, as list_files, find and search "
+                                        "results give it."},
              "offset": {"type": "integer", "minimum": 0, "maximum": 100_000_000, "default": 0,
                         "description": "The first character to return."},
              "max_chars": {"type": "integer", "minimum": 1000, "maximum": MAX_READ_CHARACTERS,

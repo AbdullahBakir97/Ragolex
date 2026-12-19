@@ -182,12 +182,12 @@ RERANK_MODEL_ID="BAAI/bge-reranker-base"
 RERANK_PORT=8081
 ```
 
-What it costs on a CPU, measured with ONNX Runtime (which text-embeddings-inference's CPU build is comparable to) on 4 virtual CPUs, reranking 20 passages of about 1,000 characters, as one search does:
+What it costs on a CPU, measured with the image the profile runs (`text-embeddings-inference:cpu-1.9.3`, which serves these models with ONNX Runtime) on 4 virtual CPUs: memory is the container's largest resident size (`VmHWM`, reached while it warms up at start), and time the median of 20 `/rerank` calls of 20 passages of about 1,000 characters each, as one search sends:
 
 | `RERANK_MODEL_ID` | Languages | Memory | Time per search | Notes |
 |---|---|---|---|---|
-| `cross-encoder/ms-marco-MiniLM-L-6-v2` | English | about 0.4 GB | about 0.25 s | The fastest; good for English documents |
-| `BAAI/bge-reranker-base` (default) | English, Chinese | about 1.9 GB | about 1.8 s | Better ordering; the profile's default |
+| `cross-encoder/ms-marco-MiniLM-L-6-v2` | English | about 0.3 GB | about 0.25 s | The fastest; good for English documents |
+| `BAAI/bge-reranker-base` (default) | English, Chinese | about 2.6 GB | about 1.7 s | Better ordering; the profile's default |
 
 For documents in several languages, `BAAI/bge-reranker-v2-m3` is multilingual, but about twice the size of `bge-reranker-base`: expect about twice its memory and time (not measured here). Times grow with the number of candidates and their length, and shrink with more cores; set `RERANK_CANDIDATES` lower (10) to halve them. Passages longer than the model reads (512 tokens) are cut, not refused. Each search waits for the reranker, so on a slow machine prefer the small model; if the reranker fails or is down, searches keep their own order and a warning is logged. Measure the gain on your documents with `ragolex eval` with and without it (see [Evaluation](evaluation.md)).
 

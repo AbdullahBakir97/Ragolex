@@ -123,11 +123,13 @@ def _demote(hits: list[ScoredChunk], statuses: Sequence[str], factor: float) -> 
     when its status is demoted: with 0.5, a superseded record first in the
     search falls behind the 60th of the others, while one far ahead of the
     rest can stay ahead. A stable sort keeps the search order among equals.
+    Statuses match whatever their case: ``Superseded`` is ``superseded``.
     """
-    demoted = set(statuses)
+    demoted = {status.lower() for status in statuses}
 
     def score(index: int) -> float:
-        weight = factor if hits[index].chunk.metadata.get("status") in demoted else 1.0
-        return weight / (DEMOTE_RANK_K + index + 1)
+        status = hits[index].chunk.metadata.get("status")
+        is_demoted = status is not None and str(status).lower() in demoted
+        return (factor if is_demoted else 1.0) / (DEMOTE_RANK_K + index + 1)
 
     return [hits[index] for index in sorted(range(len(hits)), key=lambda index: -score(index))]
