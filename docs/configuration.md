@@ -130,6 +130,15 @@ LLM_ASK_MAX_TOKENS=600
 LLM_ASK_CONTEXT_TOKENS=3000          # with an 8,192-token context: room for the rest
 ```
 
+**Answers only.** `LLM_ASK_BASE_URL` and `LLM_ASK_MODEL` are enough on their own: with no `OPENAI_API_KEY` and no `LLM_BASE_URL`, asking, conversations, widgets, bots and the MCP `ask` tool answer with that model, and only what needs the `LLM_*` model (study material) answers `503` `llm_not_configured`:
+
+```env
+LLM_ASK_BASE_URL="http://host.docker.internal:11434/v1"
+LLM_ASK_MODEL="qwen2.5:7b-instruct"
+```
+
+When the `LLM_ASK_*` settings do not make a model of their own (only `LLM_ASK_MODEL`, say, with neither `LLM_ASK_BASE_URL` nor a key), answers fall back to the `LLM_*` model as before.
+
 The token prices (`LLM_INPUT_PRICE_PER_MILLION`, `LLM_OUTPUT_PRICE_PER_MILLION`) are used for answers too.
 
 ## Task prefixes

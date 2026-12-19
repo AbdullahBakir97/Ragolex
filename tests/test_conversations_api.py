@@ -1,6 +1,6 @@
 import uuid
 
-from ragolex.api.dependencies import get_llm
+from ragolex.api.dependencies import get_ask_llm
 
 from .fakes import FakeLLM
 from .test_ask_api import ask, stream_events, upload_process_and_index
@@ -37,7 +37,7 @@ def test_a_streamed_follow_up_is_rewritten_and_kept(client, embedder):
     fake = FakeLLM(replies=["Each chunk gets an embedding vector [1].",
                             "What compares the question with the chunks?",
                             "Search does [1]."])
-    client.app.dependency_overrides[get_llm] = lambda: fake
+    client.app.dependency_overrides[get_ask_llm] = lambda: fake
     conversation_id = start(client).json()["id"]
     ask(client, question="Where is the embedding vector stored?", conversation_id=conversation_id)
 

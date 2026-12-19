@@ -12,7 +12,7 @@ from sqlalchemy import make_url
 from sqlalchemy import text as sql_text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from ragolex.api.dependencies import get_embedder, get_llm
+from ragolex.api.dependencies import get_ask_llm, get_embedder, get_llm
 from ragolex.core.config import get_settings
 from ragolex.loaders.registry import default_loader_registry
 from ragolex.persistence.database import create_engine, create_session_factory
@@ -222,6 +222,7 @@ def llm(client):
     """A stand-in answer model for the app, answering from the first source."""
     fake = FakeLLM("Each chunk gets an embedding vector [1].")
     client.app.dependency_overrides[get_llm] = lambda: fake
+    client.app.dependency_overrides[get_ask_llm] = lambda: fake
     return fake
 
 

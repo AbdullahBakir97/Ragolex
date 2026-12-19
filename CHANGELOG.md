@@ -26,6 +26,10 @@ Notable changes to Ragolex, newest first. The API's promises are in [docs/versio
 - **Editing a repository source's files.** `PATCH /api/v1/projects/{project_id}/sources/{source_id}` changes a `github` source's `include`, `exclude` and `max_file_kb`, checked as when it is added, and syncs it again at once, so files a wider exclusion covers leave the project without waiting for the next scheduled sync (or deleting and adding the source again). The Python SDK has `update_source` and the TypeScript SDK types the new route, and the web app's Sources card shows a repository's patterns and edits them.
 - **Citations that say where.** Each citation names its table row (`row_key`) besides its heading path, and a `location` such as `"a16q20nzrtvj_decisions.md > Decisions > 2026 > row U544"`; conversations keep them, and the MCP tools print them.
 
+### Fixed
+
+- **An answer-only model setup works.** With only `LLM_ASK_BASE_URL` and `LLM_ASK_MODEL` set (no `OPENAI_API_KEY`, no `LLM_BASE_URL`), asking, conversations, widgets and bots answered `503` `llm_not_configured`, because they still required the `LLM_*` model. They now need only the answer model when its settings make one, and fall back to the `LLM_*` model when they do not. Widgets also answered with the `LLM_*` model instead of `LLM_ASK_MODEL`; they now use the answer model like the rest. See [A model for answers](docs/configuration.md#a-model-for-answers).
+
 ### Changed
 
 - **Ports on this computer only.** `docker compose` publishes the web app, the API and the database on `127.0.0.1` instead of every network interface. Publishing them to other hosts is an explicit opt-in: `PUBLISH_ADDRESS=0.0.0.0` for the web app and the API, and `DB_PUBLISH_ADDRESS` for the database. See [Docker ports](docs/configuration.md#docker-ports).

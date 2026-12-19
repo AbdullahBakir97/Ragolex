@@ -11,9 +11,9 @@ from ragolex.api.dependencies import (
     LimitServiceDep,
     SettingsDep,
     UnitOfWorkDep,
+    get_ask_llm,
     get_embedder,
     get_file_storage,
-    get_llm,
     get_loader_registry,
 )
 from ragolex.services.answer_service import AnswerService
@@ -61,7 +61,7 @@ async def mcp_endpoint(request: Request, principal: CountedPrincipalDep, uow: Un
             return search
         await limits.check_answers(principal.tenant_id)
         return AnswerService(search=search,
-                             llm=getattr(request.app.state, "ask_llm", None) or get_llm(request),
+                             llm=get_ask_llm(request),
                              uow=uow, min_score=settings.ANSWER_MIN_SCORE,
                              prices=settings.llm_prices, limits=limits,
                              context_tokens=settings.LLM_ASK_CONTEXT_TOKENS)
