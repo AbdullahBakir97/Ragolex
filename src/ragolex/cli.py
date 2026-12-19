@@ -283,7 +283,10 @@ async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -
                 search = SearchService(uow=uow, embedder=embedder,
                                        mode=parameters["search_mode"], reranker=reranker,
                                        rerank_candidates=settings.RERANK_CANDIDATES,
-                                       hybrid=settings.hybrid)
+                                       hybrid=settings.hybrid,
+                                       exclude_statuses=settings.SEARCH_EXCLUDE_STATUSES,
+                                       demote_statuses=settings.SEARCH_DEMOTE_STATUSES,
+                                       demote_factor=settings.SEARCH_DEMOTE_FACTOR)
                 service = EvaluationService(
                     uow=uow,
                     upload=UploadService(storage=storage, uow=uow,

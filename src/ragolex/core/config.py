@@ -2,10 +2,10 @@ import os
 from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from ragolex.core.encryption import KeyRing, parse_keys
 from ragolex.domain.file_types import CODE_TYPES
@@ -131,6 +131,17 @@ class Settings(BaseSettings):
         description="Weight of the exact-terms list in hybrid search: chunks holding the "
                     "query's ids (letters with digits, such as U544 or O-128) as whole "
                     "phrases; 0 leaves it out")
+    SEARCH_EXCLUDE_STATUSES: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description="Comma-separated: chunks whose metadata status is one of these are never "
+                    "found, unless a search says otherwise, e.g. superseded")
+    SEARCH_DEMOTE_STATUSES: Annotated[list[str], NoDecode] = Field(
+        default_factory=list,
+        description="Comma-separated: chunks whose metadata status is one of these rank "
+                    "lower, unless a search says otherwise, e.g. superseded,done")
+    SEARCH_DEMOTE_FACTOR: float = Field(
+        default=0.5, gt=0, le=1,
+        description="How much lower a demoted chunk ranks: its rank score is multiplied by this")
     SEARCH_MODE: Literal["hybrid", "vector"] = Field(
         default="hybrid",
         description="hybrid: chunks close in meaning or sharing the question's words; "
@@ -240,6 +251,13 @@ class Settings(BaseSettings):
             if old in given:
                 raise ValueError(f"{old} was renamed to {new}; update your .env or environment")
         return data
+
+    @field_validator("SEARCH_EXCLUDE_STATUSES", "SEARCH_DEMOTE_STATUSES", mode="before")
+    @classmethod
+    def comma_separated(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return [item.strip() for item in value.split(",") if item.strip()]
+        return value
 
     @field_validator("DATABASE_URL")
     @classmethod

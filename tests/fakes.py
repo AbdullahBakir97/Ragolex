@@ -279,7 +279,9 @@ class FakeChunks:
                 for row in self.rows
                 if row.file.project_id == project_id and row.embedding is not None
                 and (not filters or not filters.file_keys or row.file.key in filters.file_keys)
-                and (not filters or not filters.tags or set(row.file.tags) & set(filters.tags))]
+                and (not filters or not filters.tags or set(row.file.tags) & set(filters.tags))
+                and (not filters or not filters.exclude_statuses
+                     or row.chunk.metadata.get("status") not in filters.exclude_statuses)]
         hits.sort(key=lambda hit: -hit.score)
         return [hit for hit in hits[:top_k] if min_score is None or hit.score >= min_score]
 

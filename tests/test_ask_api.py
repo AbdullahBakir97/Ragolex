@@ -51,7 +51,8 @@ def test_answers_with_citations(client, embedder, llm):
         "signal": "answer_success",
         "answer": "Each chunk gets an embedding vector [1].",
         "citations": [{"number": 1, "file_id": file_id, "chunk_index": 2, "page": None,
-                       "section": None, "text": "Indexing stores an embedding vector per chunk."}],
+                       "section": None, "text": "Indexing stores an embedding vector per chunk.",
+                       "date": None}],
         "prompt_version": "answer-v1",
         # FakeLLM's usage; no prices are configured, so the cost is unknown.
         "usage": {"input_tokens": 1200, "output_tokens": 40, "cost_usd": None},

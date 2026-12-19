@@ -1128,6 +1128,11 @@ def _filter_sql(filters: SearchFilters | None, params: dict[str, Any]) -> str:
     if filters.metadata:
         conditions.append("c.metadata @> CAST(:metadata AS jsonb)")
         params["metadata"] = json.dumps(dict(filters.metadata))
+    if filters.exclude_statuses:
+        # Chunks without a status are kept.
+        conditions.append("coalesce(c.metadata->>'status', '') <> ALL(CAST(:excluded_statuses "
+                          "AS text[]))")
+        params["excluded_statuses"] = list(filters.exclude_statuses)
     return "".join(f" AND {condition}" for condition in conditions)
 
 
