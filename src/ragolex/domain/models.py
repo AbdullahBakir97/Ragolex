@@ -393,6 +393,10 @@ class StoredCitation:
     score: float
     text: str
     section: str | None = None  # Answers stored before sections were read have none.
+    # A table row's key and the source's date, when its metadata had them;
+    # answers stored before they were kept have none.
+    row_key: str | None = None
+    date: str | None = None
 
 
 @dataclass(frozen=True)

@@ -17,6 +17,10 @@ Settings are read from `.env` in the repository root (copy it from `.env.example
 | `LLM_BASE_URL` | `""` | OpenAI-compatible server for answers, e.g. `"http://localhost:11434/v1"` for Ollama; empty means OpenAI. Independent of `EMBEDDING_BASE_URL` |
 | `LLM_MODEL` | `"gpt-4.1-mini"` | Chat model that writes answers |
 | `LLM_MAX_TOKENS` | `1024` | Most tokens the model may write per answer |
+| `LLM_ASK_MODEL` | `""` | The model that answers questions (asking, conversations, chat widgets and bots, the MCP `ask` tool), when it should differ from `LLM_MODEL`, which still writes study material. Empty: `LLM_MODEL`. See [A model for answers](#a-model-for-answers) |
+| `LLM_ASK_BASE_URL` | `""` | The answer model's OpenAI-compatible server; empty: `LLM_BASE_URL` |
+| `LLM_ASK_MAX_TOKENS` | `""` | Most tokens the answer model may write per answer; empty: `LLM_MAX_TOKENS` |
+| `LLM_ASK_CONTEXT_TOKENS` | `0` | Most tokens of sources the answer model is given per answer, counted as 4 characters a token: the best sources first, at least one. `0` gives every source found |
 | `LLM_TEMPERATURE` | `""` | Sampling temperature from 0 to 2; empty uses the model's default (reasoning models accept no other) |
 | `LLM_STREAM_USAGE` | `true` | Ask for token usage at the end of streamed answers (`stream_options`); set to `false` if your server rejects that option |
 | `LLM_INPUT_PRICE_PER_MILLION` | `""` | US dollars per million prompt tokens, e.g. `0.4`; `0` for a free tier. Empty: costs are unknown (`null`) |
@@ -111,6 +115,22 @@ LLM_OUTPUT_PRICE_PER_MILLION=0
 `EMBEDDING_DIMENSIONS` must match the model's vectors (768 for `nomic-embed-text`, 1024 for `mxbai-embed-large`, at most 2000). See [Changing the embedding model](#changing-the-embedding-model).
 
 GitHub Models, which earlier versions of this guide described, was retired by GitHub on July 30, 2026; `models.github.ai` no longer serves models.
+
+## A model for answers
+
+Answers can come from another model than the rest: a larger one that writes better answers, or a smaller and faster one when answers must come quickly on a CPU. `LLM_ASK_MODEL`, `LLM_ASK_BASE_URL` and `LLM_ASK_MAX_TOKENS` set it; whatever they leave empty comes from the `LLM_*` settings. With none of them set, answers use `LLM_MODEL` as before.
+
+A local model reads only as much as its context size: with Ollama, 2,048 to 8,192 tokens unless the model or the server says more (`num_ctx` in a Modelfile, or `OLLAMA_CONTEXT_LENGTH` for the server). A prompt longer than that is cut, from its start, and the answer suffers. `LLM_ASK_CONTEXT_TOKENS` keeps the sources within a budget, so the instructions, the sources, the question and the answer fit:
+
+```env
+LLM_BASE_URL="http://host.docker.internal:11434/v1"
+LLM_MODEL="llama3.1"                 # study material and the rest
+LLM_ASK_MODEL="qwen2.5:7b-instruct"  # answers
+LLM_ASK_MAX_TOKENS=600
+LLM_ASK_CONTEXT_TOKENS=3000          # with an 8,192-token context: room for the rest
+```
+
+The token prices (`LLM_INPUT_PRICE_PER_MILLION`, `LLM_OUTPUT_PRICE_PER_MILLION`) are used for answers too.
 
 ## Task prefixes
 

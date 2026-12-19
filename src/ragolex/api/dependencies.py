@@ -359,11 +359,20 @@ def get_llm(request: Request) -> LLM:
 LLMDep = Annotated[LLM, Depends(get_llm)]
 
 
-def get_answer_service(search: SearchServiceDep, llm: LLMDep, uow: UnitOfWorkDep,
+def get_ask_llm(request: Request, llm: LLMDep) -> LLM:
+    """The model that answers questions: LLM_ASK_*'s when they set one apart, else the app's."""
+    return getattr(request.app.state, "ask_llm", None) or llm
+
+
+AskLLMDep = Annotated[LLM, Depends(get_ask_llm)]
+
+
+def get_answer_service(search: SearchServiceDep, llm: AskLLMDep, uow: UnitOfWorkDep,
                        settings: SettingsDep, limits: LimitServiceDep) -> AnswerService:
     return AnswerService(search=search, llm=llm, uow=uow, min_score=settings.ANSWER_MIN_SCORE,
                          prices=settings.llm_prices, limits=limits,
-                         max_research_steps=settings.RESEARCH_MAX_STEPS)
+                         max_research_steps=settings.RESEARCH_MAX_STEPS,
+                         context_tokens=settings.LLM_ASK_CONTEXT_TOKENS)
 
 
 AnswerServiceDep = Annotated[AnswerService, Depends(get_answer_service)]
@@ -460,6 +469,7 @@ def background_answer_service(app: FastAPI, uow: UnitOfWork, settings: Settings,
                            exclude_statuses=settings.SEARCH_EXCLUDE_STATUSES,
                            demote_statuses=settings.SEARCH_DEMOTE_STATUSES,
                            demote_factor=settings.SEARCH_DEMOTE_FACTOR)
-    return AnswerService(search=search, llm=app.state.llm, uow=uow,
-                         min_score=settings.ANSWER_MIN_SCORE, prices=settings.llm_prices,
-                         limits=limits, max_research_steps=settings.RESEARCH_MAX_STEPS)
+    return AnswerService(search=search, llm=getattr(app.state, "ask_llm", None) or app.state.llm,
+                         uow=uow, min_score=settings.ANSWER_MIN_SCORE, prices=settings.llm_prices,
+                         limits=limits, max_research_steps=settings.RESEARCH_MAX_STEPS,
+                         context_tokens=settings.LLM_ASK_CONTEXT_TOKENS)

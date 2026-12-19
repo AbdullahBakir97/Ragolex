@@ -1115,7 +1115,7 @@ curl -X POST http://localhost:8000/api/v1/ask/demo1 \
 }
 ```
 
-`citations` lists the sources the answer cites, in the order they are first cited; `number` matches the `[n]` marker in `answer`. `page` is set for PDFs and `null` otherwise. `prompt_version` names the prompt that produced the answer, so answers can be compared when prompts change.
+`citations` lists the sources the answer cites, in the order they are first cited; `number` matches the `[n]` marker in `answer`. `page` is set for PDFs and `null` otherwise. Each says where to open it: `section` is its heading path, `row_key` its table row with [structure chunking](#chunking-by-structure) (e.g. `"U544"`), `date` its date from its [metadata](#file-metadata), and `location` all of it in one line, e.g. `"a16q20nzrtvj_decisions.md > Decisions > 2026 > row U544"`. Conversations keep them with each answer. `prompt_version` names the prompt that produced the answer, so answers can be compared when prompts change.
 
 When the documents do not answer the question, the response is `200` with signal `no_answer`, `answer` `null` and no citations, rather than a guess:
 

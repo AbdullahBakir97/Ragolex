@@ -48,7 +48,7 @@ from ragolex.core.tracing import setup_tracing
 from ragolex.dns.resolver import DnsTxtResolver
 from ragolex.embeddings.factory import create_embedder
 from ragolex.identity.oidc import HttpOidcClient
-from ragolex.llm.factory import create_llm
+from ragolex.llm.factory import create_ask_llm, create_llm
 from ragolex.mail.factory import create_mailer
 from ragolex.persistence.database import (
     create_engine,
@@ -100,6 +100,8 @@ def _lifespan(settings: Settings) -> Callable[[FastAPI], AbstractAsyncContextMan
         app.state.session_factory = create_session_factory(engine)
         app.state.embedder = embedder = create_embedder(settings)
         app.state.llm = llm = create_llm(settings)
+        # The model that answers, when LLM_ASK_* set one apart; None uses llm.
+        app.state.ask_llm = ask_llm = create_ask_llm(settings)
         app.state.reranker = reranker = create_reranker(settings)
         app.state.scanner = scanner = create_scanner(settings)
         app.state.mailer = create_mailer(settings)
@@ -143,6 +145,8 @@ def _lifespan(settings: Settings) -> Callable[[FastAPI], AbstractAsyncContextMan
                 await embedder.aclose()
             if llm is not None:
                 await llm.aclose()
+            if ask_llm is not None:
+                await ask_llm.aclose()
             if reranker is not None:
                 await reranker.aclose()
             if scanner is not None:

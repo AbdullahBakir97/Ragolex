@@ -11062,6 +11062,30 @@
             ],
             "title": "Date",
             "description": "The source's date, from its metadata (\"date\"), when it has one; answers name it so a reader can tell new from old."
+          },
+          "row_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Row Key",
+            "description": "The table row the passage is, by its first cell (e.g. \"U544\"), with structure chunking; null otherwise."
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location",
+            "description": "Where to open the source: its file id, then its heading path, table row and page as far as known, e.g. \"a16q20nzrtvj_decisions.md > Log > 2026 > row U544\"."
           }
         },
         "type": "object",
