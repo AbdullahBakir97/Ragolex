@@ -62,7 +62,8 @@ class _Base:
 
     @staticmethod
     def _upload_parts(file: FileInput, filename: str | None, content_type: str | None,
-                      tags: list[str] | None) -> tuple[dict[str, Any], dict[str, str]]:
+                      tags: list[str] | None, metadata: dict[str, Any] | None = None,
+                      chunking: str | None = None) -> tuple[dict[str, Any], dict[str, str]]:
         if isinstance(file, (str, os.PathLike)):
             path = Path(file)
             content: Any = path.read_bytes()
@@ -72,6 +73,10 @@ class _Base:
             filename = filename or Path(getattr(file, "name", "") or "upload").name
         part = (filename, content, content_type) if content_type else (filename, content)
         data = {"tags": ",".join(tags)} if tags else {}
+        if metadata is not None:
+            data["metadata"] = json.dumps(metadata)
+        if chunking is not None:
+            data["chunking"] = chunking
         return {"file": part}, data
 
     @staticmethod
@@ -180,13 +185,17 @@ class Ragolex(_Base, Operations):
         return self._parse(sent, response)
 
     def upload(self, project_id: str, file: FileInput, *, filename: str | None = None,
-               content_type: str | None = None, tags: list[str] | None = None) -> UploadResponse:
+               content_type: str | None = None, tags: list[str] | None = None,
+               metadata: dict[str, Any] | None = None, chunking: str | None = None,
+               ) -> UploadResponse:
         """Upload a file (a path, bytes or a binary file) into a project, created with its first file.
 
         Content the project has already is not stored again: the result then has
         signal ``file_already_uploaded``, and the file gains the ``tags`` it did not have.
+        ``metadata`` (a flat dict, e.g. ``{"id": "U544", "kind": "decision"}``) says what the
+        file is, and replaces a duplicate's; ``chunking`` is ``"size"`` or ``"structure"``.
         """
-        files, data = self._upload_parts(file, filename, content_type, tags)
+        files, data = self._upload_parts(file, filename, content_type, tags, metadata, chunking)
         response = self._send("POST", f"/api/v1/data/upload/{_path(project_id)}", files=files, data=data)
         return UploadResponse.model_validate(response.json())
 
@@ -206,13 +215,15 @@ class Ragolex(_Base, Operations):
 
     def add_document(self, project_id: str, file: FileInput, *, filename: str | None = None,
                      content_type: str | None = None, tags: list[str] | None = None,
+                     metadata: dict[str, Any] | None = None, chunking: str | None = None,
                      chunk_size: int | Unset = UNSET, overlap_size: int | Unset = UNSET,
                      interval: float = 1.0, timeout: float = 600.0) -> UploadResponse:
         """Upload a file, then wait until it is split and indexed.
 
         Content the project has already is not processed again.
         """
-        upload = self.upload(project_id, file, filename=filename, content_type=content_type, tags=tags)
+        upload = self.upload(project_id, file, filename=filename, content_type=content_type, tags=tags,
+                             metadata=metadata, chunking=chunking)
         if upload.signal != "file_already_uploaded":
             job = self.create_job(project_id, file_id=upload.file_id, chunk_size=chunk_size,
                                   overlap_size=overlap_size)
@@ -288,9 +299,11 @@ class AsyncRagolex(_Base, AsyncOperations):
         return self._parse(sent, response)
 
     async def upload(self, project_id: str, file: FileInput, *, filename: str | None = None,
-                     content_type: str | None = None, tags: list[str] | None = None) -> UploadResponse:
+                     content_type: str | None = None, tags: list[str] | None = None,
+                     metadata: dict[str, Any] | None = None, chunking: str | None = None,
+                     ) -> UploadResponse:
         """Upload a file (a path, bytes or a binary file); see Ragolex.upload."""
-        files, data = self._upload_parts(file, filename, content_type, tags)
+        files, data = self._upload_parts(file, filename, content_type, tags, metadata, chunking)
         response = await self._send("POST", f"/api/v1/data/upload/{_path(project_id)}", files=files,
                                     data=data)
         return UploadResponse.model_validate(response.json())
@@ -311,11 +324,12 @@ class AsyncRagolex(_Base, AsyncOperations):
 
     async def add_document(self, project_id: str, file: FileInput, *, filename: str | None = None,
                            content_type: str | None = None, tags: list[str] | None = None,
+                           metadata: dict[str, Any] | None = None, chunking: str | None = None,
                            chunk_size: int | Unset = UNSET, overlap_size: int | Unset = UNSET,
                            interval: float = 1.0, timeout: float = 600.0) -> UploadResponse:
         """Upload a file, then wait until it is split and indexed; see Ragolex.add_document."""
         upload = await self.upload(project_id, file, filename=filename, content_type=content_type,
-                                   tags=tags)
+                                   tags=tags, metadata=metadata, chunking=chunking)
         if upload.signal != "file_already_uploaded":
             job = await self.create_job(project_id, file_id=upload.file_id, chunk_size=chunk_size,
                                         overlap_size=overlap_size)

@@ -27,6 +27,7 @@ from ragolex.domain.chunking import (
     DEFAULT_OVERLAP_SIZE,
     ChunkingMode,
 )
+from ragolex.domain.file_metadata import MetadataError, clean_metadata
 from ragolex.domain.models import ReviewGrade, SearchFilters
 from ragolex.domain.signals import ResponseSignal
 from ragolex.domain.tags import MAX_TAGS_PER_FILE, normalize_tags
@@ -108,6 +109,13 @@ class UploadResponse(BaseModel):
     file_id: str = Field(examples=[FILE_ID_EXAMPLE])
 
 
+METADATA_DESCRIPTION = (
+    "What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. "
+    "{\"id\": \"U544\", \"kind\": \"decision\", \"status\": \"active\"}. At most 32 keys "
+    "(letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it "
+    "too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks "
+    "(source, section, page, title, language, ocr, record, row_key, context, part) are "
+    "refused.")
 CHUNKING_DESCRIPTION = (
     "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown "
     "at its headings and into whole records: every table row a chunk of its own (with the "
@@ -352,6 +360,8 @@ class FileResponse(BaseModel):
     tags: list[str] = Field(description="The file's tags, in the order given.")
     chunking: ChunkingMode | None = Field(
         default=None, description="The file's own chunking mode; null follows its project's.")
+    metadata: dict[str, Any] = Field(
+        default_factory=dict, description=METADATA_DESCRIPTION)
 
 
 ASSISTANT_NAME_DESCRIPTION = "The name the assistant goes by in its answers; null for none."
@@ -375,6 +385,20 @@ class AssistantUpdateRequest(BaseModel):
         default=None, max_length=4000, description=INSTRUCTIONS_DESCRIPTION,
         examples=["Be warm and brief. Address the reader as 'you'. When the documents do not "
                   "cover a question, suggest writing to hr@example.com."])
+
+
+class FileMetadataRequest(BaseModel):
+    metadata: dict[str, Any] = Field(
+        description="The file's metadata from now on; {} removes it. " + METADATA_DESCRIPTION,
+        examples=[{"id": "U544", "kind": "decision", "status": "active", "date": "2026-11-02"}])
+
+    @field_validator("metadata")
+    @classmethod
+    def check_metadata(cls, value: dict[str, Any]) -> dict[str, Any]:
+        try:
+            return clean_metadata(value)
+        except MetadataError as exc:
+            raise ValueError(str(exc)) from exc
 
 
 class FileTagsRequest(BaseModel):

@@ -158,13 +158,18 @@
             }
           },
           "422": {
-            "description": "Signal: `tag_invalid`",
+            "description": "Signal: `tag_invalid`, `metadata_invalid`",
             "content": {
               "application/json": {
                 "examples": {
                   "tag_invalid": {
                     "value": {
                       "signal": "tag_invalid"
+                    }
+                  },
+                  "metadata_invalid": {
+                    "value": {
+                      "signal": "metadata_invalid"
                     }
                   }
                 },
@@ -1076,6 +1081,108 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/FileTagsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Signal: `project_not_found`, `file_not_found`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "project_not_found": {
+                    "value": {
+                      "signal": "project_not_found"
+                    }
+                  },
+                  "file_not_found": {
+                    "value": {
+                      "signal": "file_not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/files/{file_id}/metadata": {
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Replace a file's metadata",
+        "description": "Its chunks carry the new metadata at once, so searches filtering on it see the change without processing the file again.",
+        "operationId": "set_file_metadata",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Project name: letters, digits, '_' and '-' (1-64 characters).",
+              "title": "Project Id"
+            },
+            "description": "Project name: letters, digits, '_' and '-' (1-64 characters)."
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[\\w.]+$",
+              "description": "The file_id returned by the upload endpoint.",
+              "title": "File Id"
+            },
+            "description": "The file_id returned by the upload endpoint."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileMetadataRequest"
               }
             }
           }
@@ -10064,6 +10171,19 @@
             ],
             "title": "Chunking",
             "description": "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. The new file's own mode; leave it out to follow the project's."
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16384
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata",
+            "description": "A JSON object. What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. {\"id\": \"U544\", \"kind\": \"decision\", \"status\": \"active\"}. At most 32 keys (letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks (source, section, page, title, language, ocr, record, row_key, context, part) are refused. Given for content the project has already, it replaces that file's metadata."
           }
         },
         "type": "object",
@@ -11628,6 +11748,29 @@
         ],
         "title": "FileListResponse"
       },
+      "FileMetadataRequest": {
+        "properties": {
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata",
+            "description": "The file's metadata from now on; {} removes it. What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. {\"id\": \"U544\", \"kind\": \"decision\", \"status\": \"active\"}. At most 32 keys (letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks (source, section, page, title, language, ocr, record, row_key, context, part) are refused.",
+            "examples": [
+              {
+                "date": "2026-11-02",
+                "id": "U544",
+                "kind": "decision",
+                "status": "active"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "metadata"
+        ],
+        "title": "FileMetadataRequest"
+      },
       "FileResponse": {
         "properties": {
           "file_id": {
@@ -11674,6 +11817,12 @@
             ],
             "title": "Chunking",
             "description": "The file's own chunking mode; null follows its project's."
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata",
+            "description": "What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. {\"id\": \"U544\", \"kind\": \"decision\", \"status\": \"active\"}. At most 32 keys (letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks (source, section, page, title, language, ocr, record, row_key, context, part) are refused."
           }
         },
         "type": "object",
@@ -13076,6 +13225,7 @@
           "widget_not_found",
           "widget_origin_invalid",
           "tag_invalid",
+          "metadata_invalid",
           "origin_not_allowed",
           "api_key_required",
           "api_key_invalid",

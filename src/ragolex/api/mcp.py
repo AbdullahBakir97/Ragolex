@@ -50,6 +50,19 @@ TOP_K = {"type": "integer", "minimum": 1, "maximum": 20, "default": 5,
 TAGS = {"type": "array", "items": {"type": "string", "maxLength": 64},
         "maxItems": MAX_TAGS_PER_FILE,
         "description": "Only use files with at least one of these tags (see list_files)."}
+FILE_IDS = {"type": "array", "items": {"type": "string", "maxLength": 255}, "maxItems": 100,
+            "description": "Only use these files, by their ids from list_files."}
+METADATA = {"type": "object", "maxProperties": 10,
+            "additionalProperties": {"type": ["string", "number", "boolean"]},
+            "description": "Only use passages whose metadata has all these values: the "
+                           "file's own (e.g. {\"kind\": \"decision\", \"status\": "
+                           "\"active\"}) or the chunk's (e.g. {\"row_key\": \"U544\"}, "
+                           "{\"section\": \"Setup > Install\"}, {\"page\": 3})."}
+MAX_PER_FILE = {"type": "integer", "minimum": 1, "maximum": 20,
+                "description": "At most this many passages from one file, so results "
+                               "come from several files."}
+FILTERS = {"tags": TAGS, "file_ids": FILE_IDS, "metadata": METADATA,
+           "max_per_file": MAX_PER_FILE}
 
 
 class Toolbox:
@@ -88,9 +101,15 @@ async def _list_projects(box: Toolbox, args: dict[str, Any]) -> str:
 
 
 def _filters(args: dict[str, Any]) -> SearchFilters | None:
-    """The tags argument as search filters: only files with any of them."""
+    """The filter arguments as search filters; None when none narrows the search."""
     tags = clean_tags(args.get("tags", ()))
-    return SearchFilters(tags=tags) if tags else None
+    file_keys = tuple(args.get("file_ids", ()))
+    metadata = args.get("metadata") or None
+    max_per_file = args.get("max_per_file")
+    if not (tags or file_keys or metadata or max_per_file):
+        return None
+    return SearchFilters(tags=tags, file_keys=file_keys, metadata=metadata,
+                         max_per_file=max_per_file)
 
 
 async def _list_files(box: Toolbox, args: dict[str, Any]) -> str:
@@ -137,7 +156,7 @@ TOOLS = [
          {"type": "object", "properties": {
              "project": PROJECT,
              "query": {"type": "string", "minLength": 1, "maxLength": 2000},
-             "top_k": TOP_K, "tags": TAGS}, "required": ["project", "query"]}, _search),
+             "top_k": TOP_K, **FILTERS}, "required": ["project", "query"]}, _search),
     Tool("ask", "Ask a project",
          "Answers a question from a project's documents only, citing its sources as [n]. "
          "Says so when the documents do not answer it. Each answer counts against the "
@@ -145,7 +164,7 @@ TOOLS = [
          {"type": "object", "properties": {
              "project": PROJECT,
              "question": {"type": "string", "minLength": 1, "maxLength": 2000},
-             "top_k": TOP_K, "tags": TAGS,
+             "top_k": TOP_K, **FILTERS,
              "research": {"type": "boolean", "default": False,
                           "description": "For questions with several parts: plan several "
                                          "searches and search again for what is missing. "
@@ -156,7 +175,10 @@ TOOLS_BY_NAME = {tool.name: tool for tool in TOOLS}
 
 
 def _check_arguments(tool: Tool, args: Any) -> dict[str, Any]:
-    """Enough of JSON Schema for these tools: types, required, lengths and ranges."""
+    """Enough of JSON Schema for these tools: types, required, lengths and ranges.
+
+    Arrays hold strings of at most their items' maxLength; objects hold plain values.
+    """
     if not isinstance(args, dict):
         raise RpcError(INVALID_PARAMS, "arguments must be an object")
     schema = tool.input_schema
@@ -180,12 +202,21 @@ def _check_arguments(tool: Tool, args: Any) -> dict[str, Any]:
                                f"to {rule['maximum']}")
         elif rule["type"] == "array":
             if (not isinstance(value, list) or len(value) > rule["maxItems"]
-                    or not all(isinstance(item, str) for item in value)):
+                    or not all(isinstance(item, str)
+                               and len(item) <= rule["items"].get("maxLength", 10_000)
+                               for item in value)):
                 raise RpcError(INVALID_PARAMS,
                                f"{name} must be a list of at most {rule['maxItems']} strings")
         elif rule["type"] == "boolean":
             if not isinstance(value, bool):
                 raise RpcError(INVALID_PARAMS, f"{name} must be true or false")
+        elif rule["type"] == "object":
+            if (not isinstance(value, dict) or len(value) > rule["maxProperties"]
+                    or not all(isinstance(key, str) and isinstance(item, str | int | float | bool)
+                               for key, item in value.items())):
+                raise RpcError(INVALID_PARAMS,
+                               f"{name} must be an object of at most {rule['maxProperties']} "
+                               "text, number or true/false values")
     return args
 
 
