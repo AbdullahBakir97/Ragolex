@@ -7,8 +7,8 @@ import pytest
 
 from ragolex.connectors.feed import FeedCrawler, normalize_feed
 from ragolex.connectors.github import GitHubCrawler, parse_repository
-from ragolex.domain.crawler import CrawlOptions
 from ragolex.core.errors import CrawlFailed
+from ragolex.domain.crawler import CrawlOptions
 
 
 def collect(crawler, url, max_pages=50, options=None):

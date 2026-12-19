@@ -35,8 +35,10 @@ from ragolex.evaluation.report import (
     BaselineMismatch,
     add_answers,
     baseline_from,
+    below_thresholds,
     build_report,
     compare,
+    diff_reports,
 )
 from ragolex.evaluation.tuning import Trial, grid, rank
 from ragolex.llm.factory import create_llm
@@ -308,7 +310,8 @@ async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -
                         # Another judge model has prices of its own, which are not configured.
                         judge_prices=None if args.judge_model else settings.llm_prices)
                 run = await service.run(dataset, top_k=args.top_k, chunk_size=args.chunk_size,
-                                        overlap_size=args.overlap_size, answers=answers)
+                                        overlap_size=args.overlap_size, answers=answers,
+                                        chunking=getattr(args, "chunking", None))
     except (EmbeddingDimensionsMismatch, TextConfigUnknown) as exc:
         raise _Failure(str(exc)) from exc
     finally:
@@ -377,6 +380,16 @@ def _parameters(settings: Settings, args: argparse.Namespace, dataset: Dataset) 
         "chunk_size": args.chunk_size,
         "overlap_size": args.overlap_size,
         "min_score": settings.ANSWER_MIN_SCORE if args.min_score is None else args.min_score,
+        # Not compared with a baseline (see COMPARED_PARAMETERS), but shown by eval-diff.
+        "chunking": getattr(args, "chunking", None) or "size",
+        "embedding_query_prefix": settings.EMBEDDING_QUERY_PREFIX,
+        "embedding_document_prefix": settings.EMBEDDING_DOCUMENT_PREFIX,
+        "fts_config": settings.FTS_CONFIG,
+        "search_weights": {"vector": settings.SEARCH_VECTOR_WEIGHT,
+                           "text": settings.SEARCH_TEXT_WEIGHT,
+                           "exact": settings.SEARCH_EXACT_WEIGHT},
+        "exclude_statuses": list(settings.SEARCH_EXCLUDE_STATUSES),
+        "demote_statuses": list(settings.SEARCH_DEMOTE_STATUSES),
     }
 
 
@@ -421,11 +434,13 @@ def _print_summary(report: dict) -> None:
     elif metrics["answerable"] and metrics["unanswerable"]:
         print("\n  No min score separates the answerable questions from the others: the "
               "unanswerable ones score as high as the relevant results.")
-    if report["metrics_by_tag"]:
-        print(f"\n  {'tag':<14}{'questions':>10}{'hit rate':>10}{'MRR':>8}")
-        for tag, values in report["metrics_by_tag"].items():
-            print(f"  {tag:<14}{values['answerable'] + values['unanswerable']:>10}"
-                  f"{_percent(values['hit_rate']):>10}{_percent(values['mrr']):>8}")
+    for title, key in (("tag", "metrics_by_tag"), ("kind", "metrics_by_kind")):
+        if report.get(key):
+            print(f"\n  {title:<14}{'questions':>10}{'hit rate':>10}{'recall':>9}{'MRR':>8}")
+            for name, values in report[key].items():
+                print(f"  {name:<14}{values['answerable'] + values['unanswerable']:>10}"
+                      f"{_percent(values['hit_rate']):>10}{_percent(values['recall']):>9}"
+                      f"{_percent(values['mrr']):>8}")
     missed = [case for case in report["cases"]
               if case["answerable"] and case["first_relevant_rank"] is None]
     if missed:
@@ -478,6 +493,70 @@ def _print_answers(report: dict) -> None:
             cost = "" if spent["cost_usd"] is None else f", ${spent['cost_usd']:.4f}"
             print(f"  {name.capitalize()}: {spent['input_tokens']:,} tokens in, "
                   f"{spent['output_tokens']:,} out{cost}")
+
+
+def _read_report(path: Path) -> dict:
+    """A report `ragolex eval --output` wrote."""
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise _Failure(f"The report {path} cannot be read ({exc.strerror}).") from exc
+    except json.JSONDecodeError as exc:
+        raise _Failure(f"The report {path} is not valid JSON ({exc}).") from exc
+    if not isinstance(report, dict) or not all(
+            isinstance(report.get(key), dict) for key in ("parameters", "metrics")):
+        raise _Failure(f"{path} is not a report of `ragolex eval --output`.")
+    return report
+
+
+def _change(value: float | None) -> str:
+    return "     –" if value is None else f"{value * 100:+6.1f}"
+
+
+def _print_diff(diff: dict, title: str) -> None:
+    """Two runs side by side: what changed, its metrics, by tag and kind, and questions."""
+    before, after = diff["datasets"]
+    print(f"\n{title}" + (f" ({before} → {after})" if before != after else ""))
+    for name, values in diff["parameters"].items():
+        print(f"  {name}: {values['before']!r} → {values['after']!r}")
+    print(f"\n  {'':<16}{'before':>8}{'after':>8}{'points':>8}")
+    for name, values in diff["metrics"].items():
+        print(f"  {name:<16}{_percent(values['before']):>8}{_percent(values['after']):>8}"
+              f"{_change(values['change']):>8}")
+    for title_, key in (("tag", "by_tag"), ("kind", "by_kind")):
+        if diff[key]:
+            print(f"\n  {title_:<14}{'hit rate':>16}{'points':>8}{'MRR':>16}{'points':>8}")
+            for name, values in diff[key].items():
+                hit, mrr = values.get("hit_rate", {}), values.get("mrr", {})
+                print(f"  {name:<14}"
+                      f"{_percent(hit.get('before')).strip():>7} → {_percent(hit.get('after')).strip():>6}"
+                      f"{_change(hit.get('change')):>8}"
+                      f"{_percent(mrr.get('before')).strip():>7} → {_percent(mrr.get('after')).strip():>6}"
+                      f"{_change(mrr.get('change')):>8}")
+    for label, key in (("Now found", "found"), ("No longer found", "lost")):
+        if diff[key]:
+            print(f"\n  {label}:")
+            for case in diff[key]:
+                print(f"    {case['id']}: {case['question']}")
+    if diff["moved"]:
+        better = sum(case["after"] < case["before"] for case in diff["moved"])
+        print(f"\n  {len(diff['moved'])} questions found at another rank: {better} higher, "
+              f"{len(diff['moved']) - better} lower.")
+
+
+def _eval_diff(args: argparse.Namespace) -> int:
+    """`ragolex eval-diff BEFORE AFTER`: two reports compared."""
+    try:
+        diff = diff_reports(_read_report(args.before), _read_report(args.after))
+    except _Failure as exc:
+        print(exc, file=sys.stderr)
+        return FAILED
+    _print_diff(diff, f"{args.before} → {args.after}")
+    if args.output:
+        args.output.write_text(json.dumps(diff, indent=2, ensure_ascii=False) + "\n",
+                               encoding="utf-8")
+        print(f"\nComparison written to {args.output}.")
+    return PASSED
 
 
 def _read_baseline(path: Path) -> dict:
@@ -537,9 +616,19 @@ async def _evaluate(args: argparse.Namespace) -> int:
             args.save_baseline.write_text(json.dumps(baseline_from(report), indent=2) + "\n",
                                           encoding="utf-8")
             print(f"Baseline written to {args.save_baseline}.")
+        outcome = PASSED
+        if args.compare_to:
+            _print_diff(diff_reports(_read_report(args.compare_to), report),
+                        f"Compared with {args.compare_to}")
         if baseline is not None:
-            return _check_baseline(report, baseline, args.baseline, args.tolerance)
-        return PASSED
+            outcome = _check_baseline(report, baseline, args.baseline, args.tolerance)
+        thresholds = {name: value for name, value in (
+            ("hit_rate", args.min_hit_rate), ("recall", args.min_recall), ("mrr", args.min_mrr))
+            if value is not None}
+        if failing := below_thresholds(report, thresholds):
+            print("\nBelow the thresholds: " + "; ".join(failing) + ".")
+            outcome = REGRESSED
+        return outcome
     except BaselineMismatch as exc:
         print(f"The baseline {args.baseline} cannot be compared: {exc}", file=sys.stderr)
         return FAILED
@@ -1018,7 +1107,18 @@ def main(argv: list[str] | None = None) -> int:
     evaluate.add_argument("--judge-model",
                           help="the model that grades answers (default LLM_MODEL, on the same "
                                "server)")
+    evaluate.add_argument("--chunking", choices=list(CHUNKING_MODES),
+                          help="cut the documents by size (default) or by structure")
     evaluate.add_argument("--output", type=Path, help="write the full JSON report here")
+    evaluate.add_argument("--compare-to", type=Path,
+                          help="an earlier report (--output) to show this run's changes against: "
+                               "metrics overall, by tag and kind, and questions found or lost")
+    evaluate.add_argument("--min-hit-rate", type=_fraction,
+                          help="exit with 1 when the hit rate is below this, e.g. 0.5")
+    evaluate.add_argument("--min-recall", type=_fraction,
+                          help="exit with 1 when the recall is below this")
+    evaluate.add_argument("--min-mrr", type=_fraction,
+                          help="exit with 1 when the MRR is below this, e.g. 0.3")
     evaluate.add_argument("--baseline", type=Path,
                           help="fail when a metric is lower than in this baseline")
     evaluate.add_argument("--tolerance", type=float, default=0.02,
@@ -1030,6 +1130,16 @@ def main(argv: list[str] | None = None) -> int:
                                "the default tenant)")
     evaluate.add_argument("--no-record", dest="record", action="store_false",
                           help="do not keep the run's metrics in the database")
+    eval_diff = commands.add_parser(
+        "eval-diff",
+        help="compare two evaluation reports, e.g. before and after a change",
+        description="Show what changed between two reports of `ragolex eval --output`: the "
+                    "parameters that differ, each metric before and after with its change in "
+                    "percentage points, overall, by tag and by kind, and the questions newly "
+                    "found or no longer found.")
+    eval_diff.add_argument("before", type=Path, help="the earlier report")
+    eval_diff.add_argument("after", type=Path, help="the later report")
+    eval_diff.add_argument("--output", type=Path, help="write the comparison as JSON here")
     tune = commands.add_parser(
         "tune",
         help="compare chunk sizes and overlaps on a dataset, to choose the best",
@@ -1198,6 +1308,8 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_export_feedback(args))
     if args.command == "tune":
         return asyncio.run(_tune(args))
+    if args.command == "eval-diff":
+        return _eval_diff(args)
     if args.command == "reembed":
         return asyncio.run(_reembed(args))
     if args.command == "upload":
@@ -1247,6 +1359,16 @@ def _budget(value: str) -> str:
         return value
     raise argparse.ArgumentTypeError("use an amount of 0 or more, such as 25 or 25.50, "
                                      "or 'default'")
+
+
+def _fraction(value: str) -> float:
+    try:
+        number = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError("a number from 0 to 1") from None
+    if not 0 <= number <= 1:
+        raise argparse.ArgumentTypeError("a number from 0 to 1")
+    return number
 
 
 def _project_name(value: str) -> str:
