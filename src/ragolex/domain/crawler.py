@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
-from typing import Protocol
+from dataclasses import dataclass, field
+from typing import Any, Protocol
 
 
 @dataclass(frozen=True)
@@ -10,6 +10,8 @@ class CrawledPage:
     url: str
     content_type: str
     body: bytes
+    # What the file is, for its metadata (domain.file_metadata), e.g. its path.
+    metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

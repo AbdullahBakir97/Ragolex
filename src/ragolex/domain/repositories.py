@@ -311,8 +311,14 @@ class FileRepository(Protocol):
     async def add(self, *, project_id: int, key: str, original_name: str,
                   content_type: str, size_bytes: int,
                   content_sha256: str | None = None,
-                  tags: Sequence[str] = (), chunking: ChunkingMode | None = None) -> FileRecord | None:
+                  tags: Sequence[str] = (), chunking: ChunkingMode | None = None,
+                  metadata: Mapping[str, Any] | None = None) -> FileRecord | None:
         """Record a file; None when the project already has a file with this content."""
+        ...
+
+    async def set_metadata(self, project_id: int, key: str,
+                           metadata: Mapping[str, Any]) -> FileRecord | None:
+        """Replace the file's metadata, on its chunks too; None if there is no such file."""
         ...
 
     async def set_chunking(self, project_id: int, key: str,

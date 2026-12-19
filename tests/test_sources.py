@@ -376,3 +376,18 @@ def test_an_unknown_source_is_not_found(client):
     assert client.get(f"/api/v1/projects/docs/sources/{missing}").json()["signal"] == \
         "source_not_found"
     assert client.post(f"/api/v1/projects/docs/sources/{missing}/sync").status_code == 404
+
+
+def test_a_pages_metadata_from_its_crawler_is_kept_unless_unacceptable(client, sync):
+    add_source(client)
+
+    sync(ScriptedCrawler([
+        CrawledPage(url=f"{SITE}/guide/", content_type="text/html", body=html("Welcome"),
+                    metadata={"path": "guide/index.html", "kind": "guide"}),
+        CrawledPage(url=f"{SITE}/guide/bad", content_type="text/html", body=html("Bad"),
+                    metadata={"section": "reserved"})]))
+
+    listed = {f["original_name"]: f["metadata"]
+              for f in client.get("/api/v1/projects/docs/files").json()["items"]}
+    assert listed == {f"{SITE}/guide/": {"path": "guide/index.html", "kind": "guide"},
+                      f"{SITE}/guide/bad": {}}

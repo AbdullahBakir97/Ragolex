@@ -209,6 +209,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/files/{file_id}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a file's metadata
+         * @description Its chunks carry the new metadata at once, so searches filtering on it see the change without processing the file again.
+         */
+        put: operations["set_file_metadata"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/tags": {
         parameters: {
             query?: never;
@@ -1887,6 +1907,11 @@ export interface components {
              * @description How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. The new file's own mode; leave it out to follow the project's.
              */
             chunking?: ("size" | "structure") | null;
+            /**
+             * Metadata
+             * @description A JSON object. What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. {"id": "U544", "kind": "decision", "status": "active"}. At most 32 keys (letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks (source, section, page, title, language, ocr, record, row_key, context, part) are refused. Given for content the project has already, it replaces that file's metadata.
+             */
+            metadata?: string | null;
         };
         /** BotListResponse */
         BotListResponse: {
@@ -2578,6 +2603,22 @@ export interface components {
             /** Items */
             items: components["schemas"]["FileResponse"][];
         };
+        /** FileMetadataRequest */
+        FileMetadataRequest: {
+            /**
+             * Metadata
+             * @description The file's metadata from now on; {} removes it. What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. {"id": "U544", "kind": "decision", "status": "active"}. At most 32 keys (letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks (source, section, page, title, language, ocr, record, row_key, context, part) are refused.
+             * @example {
+             *       "date": "2026-11-02",
+             *       "id": "U544",
+             *       "kind": "decision",
+             *       "status": "active"
+             *     }
+             */
+            metadata: {
+                [key: string]: unknown;
+            };
+        };
         /** FileResponse */
         FileResponse: {
             /** File Id */
@@ -2603,6 +2644,13 @@ export interface components {
              * @description The file's own chunking mode; null follows its project's.
              */
             chunking?: ("size" | "structure") | null;
+            /**
+             * Metadata
+             * @description What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. {"id": "U544", "kind": "decision", "status": "active"}. At most 32 keys (letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks (source, section, page, title, language, ocr, record, row_key, context, part) are refused.
+             */
+            metadata?: {
+                [key: string]: unknown;
+            };
         };
         /** FileTagsRequest */
         FileTagsRequest: {
@@ -3231,7 +3279,7 @@ export interface components {
          * ResponseSignal
          * @enum {string}
          */
-        ResponseSignal: "file_type_not_supported" | "file_size_exceeded" | "file_uploaded_successfully" | "file_already_uploaded" | "file_upload_failed" | "file_not_found" | "project_not_found" | "file_has_no_text" | "file_not_processed" | "deck_not_found" | "card_not_found" | "deck_full" | "processing_success" | "processing_failed" | "indexing_success" | "search_success" | "answer_success" | "no_answer" | "conversation_not_found" | "message_not_found" | "embedding_not_configured" | "embedding_failed" | "llm_not_configured" | "llm_failed" | "ocr_failed" | "rerank_failed" | "job_not_found" | "job_not_failed" | "job_abandoned" | "job_failed" | "webhook_not_found" | "webhook_url_not_allowed" | "source_not_found" | "source_url_not_allowed" | "widget_not_found" | "widget_origin_invalid" | "tag_invalid" | "origin_not_allowed" | "api_key_required" | "api_key_invalid" | "api_key_scope_missing" | "api_key_not_found" | "accounts_disabled" | "signup_disabled" | "email_taken" | "workspace_taken" | "login_failed" | "account_locked" | "session_required" | "workspace_not_found" | "current_password_wrong" | "member_not_found" | "owner_required" | "last_owner" | "already_member" | "invitation_not_found" | "invitation_invalid" | "invitation_for_someone_else" | "account_details_required" | "password_reset_invalid" | "domain_invalid" | "domain_not_found" | "domain_exists" | "domain_taken" | "domain_not_verified" | "wrong_domain" | "dns_lookup_failed" | "bot_not_found" | "bot_credentials_invalid" | "bot_platform_failed" | "bot_signature_invalid" | "connection_not_found" | "connection_in_use" | "connection_wrong_kind" | "connector_not_configured" | "connection_request_invalid" | "connection_denied" | "connection_failed" | "sso_not_configured" | "sso_failed" | "sso_email_not_allowed" | "sso_request_invalid" | "sso_secret_required" | "sso_required" | "sso_needs_domain" | "sso_certificate_invalid" | "rate_limited" | "answer_quota_exceeded" | "budget_exceeded" | "storage_quota_exceeded" | "internal_error" | "file_content_mismatch" | "file_infected" | "malware_scan_failed";
+        ResponseSignal: "file_type_not_supported" | "file_size_exceeded" | "file_uploaded_successfully" | "file_already_uploaded" | "file_upload_failed" | "file_not_found" | "project_not_found" | "file_has_no_text" | "file_not_processed" | "deck_not_found" | "card_not_found" | "deck_full" | "processing_success" | "processing_failed" | "indexing_success" | "search_success" | "answer_success" | "no_answer" | "conversation_not_found" | "message_not_found" | "embedding_not_configured" | "embedding_failed" | "llm_not_configured" | "llm_failed" | "ocr_failed" | "rerank_failed" | "job_not_found" | "job_not_failed" | "job_abandoned" | "job_failed" | "webhook_not_found" | "webhook_url_not_allowed" | "source_not_found" | "source_url_not_allowed" | "widget_not_found" | "widget_origin_invalid" | "tag_invalid" | "metadata_invalid" | "origin_not_allowed" | "api_key_required" | "api_key_invalid" | "api_key_scope_missing" | "api_key_not_found" | "accounts_disabled" | "signup_disabled" | "email_taken" | "workspace_taken" | "login_failed" | "account_locked" | "session_required" | "workspace_not_found" | "current_password_wrong" | "member_not_found" | "owner_required" | "last_owner" | "already_member" | "invitation_not_found" | "invitation_invalid" | "invitation_for_someone_else" | "account_details_required" | "password_reset_invalid" | "domain_invalid" | "domain_not_found" | "domain_exists" | "domain_taken" | "domain_not_verified" | "wrong_domain" | "dns_lookup_failed" | "bot_not_found" | "bot_credentials_invalid" | "bot_platform_failed" | "bot_signature_invalid" | "connection_not_found" | "connection_in_use" | "connection_wrong_kind" | "connector_not_configured" | "connection_request_invalid" | "connection_denied" | "connection_failed" | "sso_not_configured" | "sso_failed" | "sso_email_not_allowed" | "sso_request_invalid" | "sso_secret_required" | "sso_required" | "sso_needs_domain" | "sso_certificate_invalid" | "rate_limited" | "answer_quota_exceeded" | "budget_exceeded" | "storage_quota_exceeded" | "internal_error" | "file_content_mismatch" | "file_infected" | "malware_scan_failed";
         /** ReviewCardResponse */
         ReviewCardResponse: {
             /** Id */
@@ -4302,7 +4350,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Signal: `tag_invalid` */
+            /** @description Signal: `tag_invalid`, `metadata_invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4766,6 +4814,53 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FileTagsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileResponse"];
+                };
+            };
+            /** @description Signal: `project_not_found`, `file_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_file_metadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name: letters, digits, '_' and '-' (1-64 characters). */
+                project_id: string;
+                /** @description The file_id returned by the upload endpoint. */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileMetadataRequest"];
             };
         };
         responses: {

@@ -219,3 +219,15 @@ def test_crawlers_say_whether_missing_pages_are_gone():
     # A feed lists only its latest entries; a repository's files are all listed.
     assert GitHubCrawler.removes_missing is True
     assert FeedCrawler.removes_missing is False
+
+
+def test_a_repositorys_files_carry_their_path_and_front_matter():
+    crawler, _ = github({"README.md": "---\nid: U544\nstatus: active\npath: elsewhere\n---\n# H",
+                         "docs/notes.rst": "Notes", "docs/setup.md": "Install it."})
+
+    pages = collect(crawler, "https://github.com/acme/handbook")
+
+    assert [p.metadata for p in pages] == [
+        {"id": "U544", "status": "active", "repository": "acme/handbook", "path": "README.md"},
+        {"repository": "acme/handbook", "path": "docs/notes.rst"},
+        {"repository": "acme/handbook", "path": "docs/setup.md"}]

@@ -1,10 +1,10 @@
 import hashlib
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import aiofiles
 import anyio
@@ -64,7 +64,8 @@ class UploadService:
     async def save(self, project_name: str, filename: str, content_type: str | None,
                    stream: AsyncReadable, declared_size: int | None = None,
                    stored_as: str | None = None, tags: Sequence[str] = (),
-                   chunking: ChunkingMode | None = None) -> Upload:
+                   chunking: ChunkingMode | None = None,
+                   metadata: Mapping[str, Any] | None = None) -> Upload:
         """Validate, store and record an upload.
 
         The project is created on its first upload. The size limit is
@@ -82,6 +83,8 @@ class UploadService:
         shown, cannot, e.g. a web page's URL. ``tags`` (already normalized)
         are given to the file; a duplicate gains those it did not have.
         ``chunking`` is a new file's own chunking mode (None: its project's).
+        ``metadata`` (already checked, see domain.file_metadata) is the
+        file's metadata; given for a duplicate, it replaces the one it had.
         """
         content_type = content_type_for(filename, content_type)
         if content_type not in self.allowed_types:
@@ -104,7 +107,7 @@ class UploadService:
             record = existing is None and await self.uow.files.add(
                 project_id=project.id, key=file_id, original_name=filename,
                 content_type=content_type, size_bytes=size, content_sha256=digest,
-                tags=tags, chunking=chunking)
+                tags=tags, chunking=chunking, metadata=metadata)
             if record:
                 await emit(self.uow, project, "file.uploaded", {
                     "file_id": record.key, "original_name": record.original_name,
@@ -120,6 +123,8 @@ class UploadService:
             if missing := [tag for tag in tags if tag not in existing.tags]:
                 await self.uow.files.set_tags(project.id, existing.key,
                                               [*existing.tags, *missing][:MAX_TAGS_PER_FILE])
+            if metadata is not None and dict(metadata) != dict(existing.metadata):
+                await self.uow.files.set_metadata(project.id, existing.key, metadata)
             await self.uow.commit()
             UPLOADS.labels(outcome="duplicate").inc()
             return Upload(file_id=existing.key, duplicate=True)

@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from urllib.parse import urlsplit
 
 from ragolex.core.config import Settings
@@ -14,6 +15,7 @@ from ragolex.core.log_context import log_context
 from ragolex.core.metrics import SOURCE_PAGES, SOURCE_SYNCS
 from ragolex.domain.chunking import DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP_SIZE
 from ragolex.domain.crawler import Crawler, UnreachablePage
+from ragolex.domain.file_metadata import MetadataError, clean_metadata
 from ragolex.domain.malware_scanner import MalwareScanner
 from ragolex.domain.models import Limits, Source, SourcePage
 from ragolex.domain.oauth import OAuthProvider
@@ -42,6 +44,17 @@ def page_file_name(url: str, content_type: str) -> str:
     stem = re.sub(r"[^\w.-]+", "_", f"{parts.hostname}{parts.path}").strip("_.")[:80]
     extension = EXTENSIONS.get(content_type, ".html")
     return stem if stem.endswith(extension) else stem + extension
+
+
+def _page_metadata(url: str, metadata: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """The metadata a crawler found for a page, if it is acceptable; None otherwise."""
+    if not metadata:
+        return None
+    try:
+        return clean_metadata(metadata)
+    except MetadataError as exc:
+        logger.warning("The metadata of %s is left out: %s", url, exc)
+        return None
 
 
 class BytesStream:
@@ -151,7 +164,7 @@ class SourceSyncer:
                     seen.add(item.url)
                     if not isinstance(item, UnreachablePage):
                         await self._keep(uow, source, item.url, item.content_type, item.body,
-                                         known.get(item.url), result)
+                                         known.get(item.url), result, item.metadata)
             except CrawlFailed as exc:
                 result.error = str(exc)
             except Exception as exc:
@@ -170,7 +183,8 @@ class SourceSyncer:
         return result
 
     async def _keep(self, uow: UnitOfWork, source: Source, url: str, content_type: str,
-                    body: bytes, old: SourcePage | None, result: SyncResult) -> None:
+                    body: bytes, old: SourcePage | None, result: SyncResult,
+                    metadata: Mapping[str, Any] | None = None) -> None:
         digest = hashlib.sha256(body).hexdigest()
         if old is not None and old.content_sha256 == digest:
             result.unchanged += 1
@@ -182,7 +196,8 @@ class SourceSyncer:
         try:
             upload = await uploads.save(source.project_name, url, content_type,
                                         BytesStream(body), stored_as=page_file_name(url, content_type),
-                                        tags=source.tags)
+                                        tags=source.tags,
+                                        metadata=_page_metadata(url, metadata))
         except AppError as exc:
             # The page stays as it was; the next sync tries again.
             logger.warning("Page %s was not stored: %s", url, exc.signal.value)

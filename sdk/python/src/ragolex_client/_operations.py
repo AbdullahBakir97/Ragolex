@@ -42,6 +42,7 @@ from .models import (
     FeedbackListResponse,
     FeedbackRequest,
     FileListResponse,
+    FileMetadataRequest,
     FileResponse,
     FileTagsRequest,
     HealthResponse,
@@ -242,6 +243,19 @@ class Operations:
         Tags group files into collections: searches, answers and widgets can be limited to files with some tags.
         """
         return self._request('PUT', f'/api/v1/projects/{_path(project_id)}/files/{_path(file_id)}/tags', query={}, json=_body(FileTagsRequest, {'tags': tags}, optional=False), response=FileResponse.model_validate)
+
+    def set_file_metadata(
+        self,
+        project_id: str,
+        file_id: str,
+        *,
+        metadata: dict[str, Any],
+    ) -> FileResponse:
+        """Replace a file's metadata
+
+        Its chunks carry the new metadata at once, so searches filtering on it see the change without processing the file again.
+        """
+        return self._request('PUT', f'/api/v1/projects/{_path(project_id)}/files/{_path(file_id)}/metadata', query={}, json=_body(FileMetadataRequest, {'metadata': metadata}, optional=False), response=FileResponse.model_validate)
 
     def list_tags(
         self,
@@ -1396,6 +1410,19 @@ class AsyncOperations:
         Tags group files into collections: searches, answers and widgets can be limited to files with some tags.
         """
         return await self._request('PUT', f'/api/v1/projects/{_path(project_id)}/files/{_path(file_id)}/tags', query={}, json=_body(FileTagsRequest, {'tags': tags}, optional=False), response=FileResponse.model_validate)
+
+    async def set_file_metadata(
+        self,
+        project_id: str,
+        file_id: str,
+        *,
+        metadata: dict[str, Any],
+    ) -> FileResponse:
+        """Replace a file's metadata
+
+        Its chunks carry the new metadata at once, so searches filtering on it see the change without processing the file again.
+        """
+        return await self._request('PUT', f'/api/v1/projects/{_path(project_id)}/files/{_path(file_id)}/metadata', query={}, json=_body(FileMetadataRequest, {'metadata': metadata}, optional=False), response=FileResponse.model_validate)
 
     async def list_tags(
         self,

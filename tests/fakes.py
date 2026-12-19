@@ -118,9 +118,10 @@ class FakeFiles:
         self.records: list[FileRecord] = []
         self._ids = count(1)
         self.fail_with: Exception | None = None
+        self.chunks: FakeChunks | None = None  # set by FakeUnitOfWork
 
     async def add(self, *, project_id, key, original_name, content_type, size_bytes,
-                  content_sha256=None, tags=(), chunking=None) -> FileRecord | None:
+                  content_sha256=None, tags=(), chunking=None, metadata=None) -> FileRecord | None:
         if self.fail_with:
             raise self.fail_with
         if content_sha256 and await self.get_by_content(project_id, content_sha256):
@@ -128,7 +129,8 @@ class FakeFiles:
         record = FileRecord(id=next(self._ids), project_id=project_id, key=key,
                             original_name=original_name, content_type=content_type,
                             size_bytes=size_bytes, created_at=datetime.now(UTC),
-                            content_sha256=content_sha256, tags=tuple(tags), chunking=chunking)
+                            content_sha256=content_sha256, tags=tuple(tags), chunking=chunking,
+                            metadata=dict(metadata or {}))
         self.records.append(record)
         return record
 
@@ -151,6 +153,19 @@ class FakeFiles:
             return None
         updated = replace(record, tags=tuple(tags))
         self.records[self.records.index(record)] = updated
+        return updated
+
+    async def set_metadata(self, project_id: int, key: str, metadata) -> FileRecord | None:
+        record = await self.get_by_key(project_id, key)
+        if record is None:
+            return None
+        updated = replace(record, metadata=dict(metadata))
+        self.records[self.records.index(record)] = updated
+        if self.chunks is not None:
+            for row in self.chunks.rows:
+                if row.file.id == record.id:
+                    kept = {k: v for k, v in row.chunk.metadata.items() if k not in record.metadata}
+                    row.chunk = replace(row.chunk, metadata={**metadata, **kept})
         return updated
 
     async def set_chunking(self, project_id: int, key: str, chunking) -> FileRecord | None:
@@ -1407,6 +1422,7 @@ class FakeUnitOfWork:
         self.projects = FakeProjects()
         self.files = FakeFiles()
         self.chunks = FakeChunks()
+        self.files.chunks = self.chunks
         self.answers = FakeAnswers()
         self.conversations = FakeConversations()
         self.jobs = FakeJobs(self.projects, self.files)

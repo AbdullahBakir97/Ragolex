@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import anyio.to_thread
@@ -60,6 +61,10 @@ class ProcessingService:
         chunks = await anyio.to_thread.run_sync(
             self._load_and_split, loader, path, file_key, splitter, self.storage)
 
+        if record.metadata:
+            # The file's metadata goes onto each chunk; what the chunker set stays.
+            chunks = [replace(chunk, metadata={**record.metadata, **chunk.metadata})
+                      for chunk in chunks]
         await self.uow.chunks.replace_for_file(record, chunks)
         await self.uow.commit()
         return len(chunks)

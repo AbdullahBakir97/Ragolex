@@ -319,6 +319,8 @@ class FileRecord:
     tags: tuple[str, ...] = ()
     # How it is cut into chunks; None follows its project's setting.
     chunking: ChunkingMode | None = None
+    # What the uploader said it is (domain.file_metadata); its chunks carry it too.
+    metadata: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
