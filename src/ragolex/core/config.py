@@ -11,6 +11,7 @@ from ragolex.core.encryption import KeyRing, parse_keys
 from ragolex.domain.file_types import CODE_TYPES
 from ragolex.domain.llm import TokenPrices
 from ragolex.domain.models import Limits
+from ragolex.domain.search import HybridSettings
 
 BYTES_PER_MB = 1024 * 1024
 
@@ -107,6 +108,23 @@ class Settings(BaseSettings):
     RERANK_API_KEY: str = ""
     RERANK_CANDIDATES: int = Field(
         default=20, ge=1, le=100, description="Results reranked per search; the best top_k stay")
+    FTS_CONFIG: str = Field(
+        default="english", pattern=r"^[a-z][a-z0-9_]{0,62}$",
+        description="PostgreSQL's text search configuration for the full-text half of hybrid "
+                    "search: english stems English words; simple keeps every word as written, "
+                    "for other or mixed languages. Changing it rebuilds the search column at "
+                    "the next start")
+    SEARCH_VECTOR_WEIGHT: float = Field(
+        default=1.0, ge=0, le=10, description="Weight of the closest-in-meaning list in hybrid "
+                                              "search's rank fusion")
+    SEARCH_TEXT_WEIGHT: float = Field(
+        default=1.0, ge=0, le=10, description="Weight of the shared-words list in hybrid "
+                                              "search's rank fusion")
+    SEARCH_EXACT_WEIGHT: float = Field(
+        default=0.0, ge=0, le=10,
+        description="Weight of the exact-terms list in hybrid search: chunks holding the "
+                    "query's ids (letters with digits, such as U544 or O-128) as whole "
+                    "phrases; 0 leaves it out")
     SEARCH_MODE: Literal["hybrid", "vector"] = Field(
         default="hybrid",
         description="hybrid: chunks close in meaning or sharing the question's words; "
@@ -269,6 +287,14 @@ class Settings(BaseSettings):
             return None
         return TokenPrices(input_per_million=self.LLM_INPUT_PRICE_PER_MILLION,
                            output_per_million=self.LLM_OUTPUT_PRICE_PER_MILLION)
+
+    @property
+    def hybrid(self) -> HybridSettings:
+        """How hybrid search ranks: its text configuration and the lists' weights."""
+        return HybridSettings(text_config=self.FTS_CONFIG,
+                              vector_weight=self.SEARCH_VECTOR_WEIGHT,
+                              text_weight=self.SEARCH_TEXT_WEIGHT,
+                              exact_weight=self.SEARCH_EXACT_WEIGHT)
 
     @property
     def default_limits(self) -> Limits:

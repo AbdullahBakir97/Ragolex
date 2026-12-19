@@ -1,3 +1,4 @@
+import re
 from typing import Any
 
 import anyio
@@ -113,6 +114,68 @@ async def resize_embeddings(engine: AsyncEngine, dimensions: int) -> int:
             "CREATE INDEX ix_chunks_embedding ON chunks "
             "USING hnsw (embedding vector_cosine_ops)"))
     return cleared
+
+
+_TEXT_CONFIG_QUERY = text(
+    "SELECT pg_get_expr(d.adbin, d.adrelid) FROM pg_attrdef d "
+    "JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum "
+    "WHERE d.adrelid = to_regclass('chunks') AND a.attname = 'search_vector'")
+
+
+def _config_of(expression: str | None) -> str | None:
+    """The configuration in a generated column's expression, to_tsvector('english'::...)."""
+    match = re.search(r"to_tsvector\('([^']+)'", expression or "")
+    return match.group(1) if match else None
+
+
+async def stored_text_config(engine: AsyncEngine) -> str | None:
+    """The text search configuration chunks.search_vector is computed with.
+
+    None when it cannot be told: the database is unreachable or not migrated.
+    """
+    try:
+        async with engine.connect() as connection:
+            return _config_of(await connection.scalar(_TEXT_CONFIG_QUERY))
+    except Exception:
+        return None
+
+
+class TextConfigUnknown(RuntimeError):
+    """FTS_CONFIG names a text search configuration PostgreSQL does not have."""
+
+
+async def match_text_config(engine: AsyncEngine, wanted: str) -> str | None:
+    """Make chunks.search_vector use the text search configuration ``wanted``.
+
+    The column is derived from each chunk's text, so changing it loses
+    nothing: it is rebuilt, with its index, in one transaction. Returns the
+    configuration it had, or None when nothing changed (including when the
+    database cannot be asked). TextConfigUnknown when PostgreSQL has no such
+    configuration.
+    """
+    stored = await stored_text_config(engine)
+    if stored is None or stored == wanted:
+        return None
+    async with engine.begin() as connection:
+        if not await connection.scalar(text("SELECT 1 FROM pg_ts_config WHERE cfgname = :name"),
+                                       {"name": wanted}):
+            raise TextConfigUnknown(
+                f"FTS_CONFIG is {wanted!r}, which PostgreSQL does not have; "
+                "`SELECT cfgname FROM pg_ts_config` lists those it has (simple, english, "
+                "german...)")
+        # Another app starting at the same time waits here, then finds it done.
+        await connection.execute(text("LOCK TABLE chunks IN ACCESS EXCLUSIVE MODE"))
+        if _config_of(await connection.scalar(_TEXT_CONFIG_QUERY)) == wanted:
+            return None
+        await connection.execute(text("DROP INDEX IF EXISTS ix_chunks_search_vector"))
+        await connection.execute(text("ALTER TABLE chunks DROP COLUMN search_vector"))
+        # The name was found in pg_ts_config above; DDL cannot take it as a parameter.
+        await connection.execute(text(
+            f"ALTER TABLE chunks ADD COLUMN search_vector tsvector GENERATED ALWAYS AS "
+            f"(to_tsvector('{wanted}', text)) STORED"))
+        await connection.execute(text(
+            "CREATE INDEX ix_chunks_search_vector ON chunks USING gin (search_vector)"))
+    return stored
 
 
 class EmbeddingDimensionsMismatch(RuntimeError):

@@ -13,6 +13,7 @@ Notable changes to Ragolex, newest first. The API's promises are in [docs/versio
 - **Filters in the MCP tools.** `search_knowledge` and `ask` take `metadata`, `file_ids` and `max_per_file` besides `tags`.
 - **`ragolex upload`** uploads local files into a project, with tags, metadata and a chunking mode, and queues them for the workers.
 - **Exact lookups.** `GET /api/v1/projects/{project_id}/files/{file_id}/text` reads a file's text a part at a time; `POST /api/v1/projects/{project_id}/find` finds chunks or files by metadata values (such as `{"row_key": "U544"}`) or by a whole word or id in their text; file listings filter by metadata (`?metadata=`). The MCP server gains the matching read-only tools `get_file` and `find`, and `list_files` takes a `metadata` filter and shows each file's metadata. None of them needs an embedding model. See [Exact lookups](docs/api.md#exact-lookups).
+- **Exact ids in hybrid search.** Full-text search splits hyphenated ids (`O-128` becomes `o` and `-128`), so they matched loosely. `SEARCH_EXACT_WEIGHT` (default `0`, off) adds a ranked list of the chunks holding the question's ids, such as `U544`, `O-128`, `C-61` or `L-10`, as whole phrases. `SEARCH_VECTOR_WEIGHT` and `SEARCH_TEXT_WEIGHT` (default `1.0`) weigh the other two lists. `FTS_CONFIG` (default `english`) sets PostgreSQL's text search configuration; changing it rebuilds the search column at the next start. See [Exact ids in search](docs/api.md#exact-ids-in-search).
 
 ### Upgrading
 
