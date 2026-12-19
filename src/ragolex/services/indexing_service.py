@@ -2,7 +2,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from ragolex.core.errors import FileNotFound, ProjectNotFound
-from ragolex.domain.embedder import Embedder
+from ragolex.domain.embedder import Embedder, embedding_version
 from ragolex.domain.repositories import UnitOfWork
 
 
@@ -23,13 +23,17 @@ class IndexingService:
         self.batch_size = batch_size
 
     async def index(self, project_name: str, file_key: str | None = None,
-                    on_batch: Callable[[int], Awaitable[None]] | None = None) -> IndexResult:
+                    on_batch: Callable[[int], Awaitable[None]] | None = None,
+                    stale_too: bool = False) -> IndexResult:
         """Embed the project's chunks, or one file's, that have no embedding yet.
 
         Each batch is committed on its own: after a failure the work done so
         far is kept, and calling again continues where it stopped. Chunks
-        that already have an embedding are never sent again. ``on_batch``
-        hears how many chunks were embedded so far, after each batch.
+        that already have an embedding are never sent again, unless
+        ``stale_too``: then embeddings made with another model, vector length
+        or document prefix (see ``embedding_version``) are made again too.
+        ``on_batch`` hears how many chunks were embedded so far, after each
+        batch. Each chunk is embedded with the embedder's document prefix.
         """
         project = await self.uow.projects.get_by_name(project_name)
         if project is None:
@@ -41,12 +45,16 @@ class IndexingService:
                 raise FileNotFound()
             file_id = record.id
 
+        version = embedding_version(self.embedder)
+        prefix = self.embedder.document_prefix
         embedded = 0
         while pending := await self.uow.chunks.list_unembedded(
-                project.id, file_id=file_id, limit=self.batch_size):
-            vectors = await self.embedder.embed([chunk.text for chunk in pending])
+                project.id, file_id=file_id, limit=self.batch_size,
+                stale_for=version if stale_too else None):
+            vectors = await self.embedder.embed([prefix + chunk.text for chunk in pending])
             await self.uow.chunks.set_embeddings(
-                {chunk.id: vector for chunk, vector in zip(pending, vectors, strict=True)})
+                {chunk.id: vector for chunk, vector in zip(pending, vectors, strict=True)},
+                version=version)
             await self.uow.commit()
             embedded += len(pending)
             if on_batch is not None:
@@ -57,3 +65,11 @@ class IndexingService:
         else:
             total = await self.uow.chunks.count_for_file(file_id)
         return IndexResult(embedded_count=embedded, chunks_count=total)
+
+    async def count_stale(self, project_name: str) -> int:
+        """Chunks of the project without an embedding of the current version."""
+        project = await self.uow.projects.get_by_name(project_name)
+        if project is None:
+            raise ProjectNotFound()
+        return await self.uow.chunks.count_unembedded(
+            project.id, stale_for=embedding_version(self.embedder))

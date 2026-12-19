@@ -350,12 +350,22 @@ class ChunkRepository(Protocol):
     async def count_for_project(self, project_id: int) -> int: ...
 
     async def list_unembedded(self, project_id: int, *, file_id: int | None,
-                              limit: int) -> list[UnembeddedChunk]:
-        """Chunks without an embedding, oldest first; ``file_id`` narrows to one file."""
+                              limit: int, stale_for: str | None = None) -> list[UnembeddedChunk]:
+        """Chunks without an embedding, oldest first; ``file_id`` narrows to one file.
+
+        With ``stale_for``, an embedding version, also chunks whose embedding
+        was made with another version (or with none recorded).
+        """
         ...
 
-    async def set_embeddings(self, embeddings: Mapping[int, Sequence[float]]) -> None:
-        """Store vectors by chunk ID. IDs of chunks deleted meanwhile are skipped."""
+    async def count_unembedded(self, project_id: int, *, stale_for: str | None = None) -> int:
+        """How many chunks ``list_unembedded`` would return in all."""
+        ...
+
+    async def set_embeddings(self, embeddings: Mapping[int, Sequence[float]],
+                             version: str | None = None) -> None:
+        """Store vectors by chunk ID, made with ``version``. IDs of chunks deleted
+        meanwhile are skipped."""
         ...
 
     async def count_embedded_for_project(self, project_id: int) -> int: ...

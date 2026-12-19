@@ -12,6 +12,7 @@ from typing import Any, TypeVar, cast
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    ColumnElement,
     CursorResult,
     DateTime,
     Interval,
@@ -834,6 +835,14 @@ class SqlFileRepository:
 _Query = TypeVar("_Query", bound=Select[Any])
 
 
+def _to_embed(stale_for: str | None) -> ColumnElement[bool]:
+    """Chunks with no embedding, or with one of another version than ``stale_for``."""
+    missing = ChunkRow.embedding.is_(None)
+    if stale_for is None:
+        return missing
+    return or_(missing, ChunkRow.embedded_with.is_distinct_from(stale_for))
+
+
 def _with_tag(query: _Query, tag: str | None) -> _Query:
     return query if tag is None else query.where(FileRow.tags.any_() == tag)
 
@@ -867,15 +876,21 @@ class SqlChunkRepository:
             select(func.count()).select_from(ChunkRow).where(ChunkRow.project_id == project_id))
 
     async def list_unembedded(self, project_id: int, *, file_id: int | None,
-                              limit: int) -> list[UnembeddedChunk]:
+                              limit: int, stale_for: str | None = None) -> list[UnembeddedChunk]:
         query = select(ChunkRow.id, ChunkRow.text).where(
-            ChunkRow.project_id == project_id, ChunkRow.embedding.is_(None))
+            ChunkRow.project_id == project_id, _to_embed(stale_for))
         if file_id is not None:
             query = query.where(ChunkRow.file_id == file_id)
         rows = await self.session.execute(query.order_by(ChunkRow.id).limit(limit))
         return [UnembeddedChunk(id=row.id, text=row.text) for row in rows]
 
-    async def set_embeddings(self, embeddings: Mapping[int, Sequence[float]]) -> None:
+    async def count_unembedded(self, project_id: int, *, stale_for: str | None = None) -> int:
+        return await _number(self.session,
+            select(func.count()).select_from(ChunkRow)
+            .where(ChunkRow.project_id == project_id, _to_embed(stale_for)))
+
+    async def set_embeddings(self, embeddings: Mapping[int, Sequence[float]],
+                             version: str | None = None) -> None:
         if not embeddings:
             return
         # A plain UPDATE per ID: unlike the ORM's bulk update, it does not
@@ -883,7 +898,7 @@ class SqlChunkRepository:
         table = cast(Table, ChunkRow.__table__)
         await self.session.execute(
             update(table).where(table.c.id == bindparam("chunk_id"))
-            .values(embedding=bindparam("vector")),
+            .values(embedding=bindparam("vector"), embedded_with=version),
             [{"chunk_id": chunk_id, "vector": list(vector)}
              for chunk_id, vector in embeddings.items()])
 

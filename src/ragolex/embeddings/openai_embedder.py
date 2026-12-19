@@ -16,14 +16,19 @@ class OpenAIEmbedder:
     Set ``base_url`` for another server, e.g. Ollama at
     http://localhost:11434/v1. Transient errors (rate limits, timeouts,
     5xx) are retried by the SDK; anything that still fails, or a response
-    of the wrong shape, raises EmbeddingFailed.
+    of the wrong shape, raises EmbeddingFailed. ``query_prefix`` and
+    ``document_prefix`` are applied by the services that embed queries and
+    chunks, not here: ``embed`` sends the texts as given.
     """
 
     def __init__(self, *, api_key: str, model: str, dimensions: int,
                  base_url: str | None = None, timeout_seconds: float = 30.0,
-                 max_retries: int = 2, http_client: httpx2.AsyncClient | None = None):
+                 max_retries: int = 2, http_client: httpx2.AsyncClient | None = None,
+                 query_prefix: str = "", document_prefix: str = ""):
         self.model = model
         self.dimensions = dimensions
+        self.query_prefix = query_prefix
+        self.document_prefix = document_prefix
         self._client = AsyncOpenAI(api_key=api_key or PLACEHOLDER_API_KEY, base_url=base_url,
                                    timeout=timeout_seconds, max_retries=max_retries,
                                    http_client=http_client)

@@ -107,3 +107,12 @@ async def test_when_reranking_fails_the_search_order_stays(uow, caplog):
 
     assert hits == expected
     assert "Reranking with fake-reranker failed" in caplog.text
+
+
+async def test_the_query_is_embedded_with_the_query_prefix(uow):
+    await index(uow)
+    embedder = FakeEmbedder(query_prefix="search_query: ")
+
+    await SearchService(uow, embedder).search("p1", "cats", top_k=1)
+
+    assert embedder.calls == [["search_query: cats"]]
