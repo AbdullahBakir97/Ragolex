@@ -48,7 +48,10 @@ def test_evaluates_the_handbook_and_writes_a_report(db, embedder, tmp_path, caps
     assert report["parameters"] == {
         "dataset": "handbook/v1", "embedding_model": "text-embedding-3-small",
         "embedding_dimensions": 1536, "search_mode": "hybrid", "reranker": None, "top_k": 5, "chunk_size": 1000, "overlap_size": 200,
-        "min_score": 0.3}
+        "min_score": 0.3, "chunking": "size", "embedding_query_prefix": "",
+        "embedding_document_prefix": "", "fts_config": "english",
+        "search_weights": {"vector": 1.0, "text": 1.0, "exact": 0.0},
+        "exclude_statuses": [], "demote_statuses": []}
     assert len(report["cases"]) == 53
     assert 0 < report["metrics"]["hit_rate"] <= 1
     # The PDF's pages are read and cited like in the API.

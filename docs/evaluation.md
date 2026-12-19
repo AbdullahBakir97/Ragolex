@@ -119,7 +119,7 @@ evals/handbook/v1/
  "reference_answer": "No. Production deploys never happen on Fridays after noon; ..."}
 ```
 
-A question the documents do not answer has no expected sources and a `null` reference answer. The judge compares answers with the reference answers. An optional `forbidden` list names texts an answer must not hold, such as what a prompt injection in a document asks for; the answer metrics then report how many answers [resisted](#answer-metrics).
+A question the documents do not answer has no expected sources and a `null` reference answer. An optional `kind` (`"decision"`, `"fact"`, `"code"`...) says what kind of question it is: the summary then shows hit rate, recall and MRR per kind, as it does per tag, so a change that helps one kind and hurts another shows. The judge compares answers with the reference answers. An optional `forbidden` list names texts an answer must not hold, such as what a prompt injection in a document asks for; the answer metrics then report how many answers [resisted](#answer-metrics).
 
 `evals/handbook/v1` is the employee handbook of Larkspur Labs, a fictional company: eight documents on engineering workflow, incidents, security (a two-page PDF), expenses, time off, remote work, onboarding and growth, with 46 questions they answer and 7 they do not. The topics overlap on purpose (deploys, 30-day limits, budgets and on-call appear in several documents), so ranking matters, and most questions use other words than the documents.
 
@@ -196,6 +196,36 @@ The new folder has the project's documents, `dataset.json` (named `my-project-fe
 - `cases-to-review.jsonl`: the answers rated thumbs down, and those that cited nothing, with the comment and the passages they cited. Write the right reference answer and expected sources for each, then move it into `cases.jsonl`.
 
 Check the cases, then `ragolex eval evals/my-project/v1` measures the project on the questions its users actually asked. Once it is right, treat it like any released version: freeze it, and give changes a new version.
+
+## Comparing runs
+
+To see what a change did, keep a report from before it and compare:
+
+```bash
+ragolex eval evals/game/v1 --output before.json
+# change a setting, e.g. EMBEDDING_QUERY_PREFIX, or try --chunking structure
+ragolex eval evals/game/v1 --chunking structure --output after.json --compare-to before.json
+ragolex eval-diff before.json after.json --output diff.json     # the same, for two saved reports
+```
+
+The comparison shows:
+- the parameters that differ (the report records the chunking mode, the embedding prefixes, `FTS_CONFIG`, the search weights and the status filters too);
+- each metric before and after, with its change in percentage points: overall, by tag and by kind;
+- the questions newly found, and those no longer found, in the top results;
+- how many questions moved up or down.
+
+It never fails: it is for looking. `--chunking structure` runs the dataset with [structure chunking](api.md#chunking-by-structure).
+
+## Holding a run to thresholds
+
+`--min-hit-rate`, `--min-recall` and `--min-mrr` (fractions, e.g. `0.5`) make `ragolex eval` exit with `1` when a metric falls below them, and say which. Unlike a baseline, a threshold does not depend on the run's parameters, so a scheduled task can watch a live setup's quality with a fixed dataset:
+
+```bash
+# e.g. nightly, from cron or a CI schedule; alert on a non-zero exit code
+ragolex eval evals/game/v1 --min-hit-rate 0.55 --min-mrr 0.33 --output nightly.json --no-record
+```
+
+Exit codes: `0` passed, `1` below a threshold or the baseline, `2` the evaluation could not run.
 
 ## Baselines and CI
 

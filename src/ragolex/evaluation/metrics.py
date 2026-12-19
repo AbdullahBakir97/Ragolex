@@ -135,6 +135,16 @@ def retrieval_metrics(results: Iterable[CaseResult], min_score: float) -> Retrie
     )
 
 
+def metrics_by_kind(results: Iterable[CaseResult],
+                    min_score: float) -> dict[str, RetrievalMetrics]:
+    """Metrics of each kind of question, by kind; questions without one are left out."""
+    results = list(results)
+    kinds = sorted({result.case.kind for result in results if result.case.kind})
+    return {kind: retrieval_metrics([result for result in results if result.case.kind == kind],
+                                    min_score)
+            for kind in kinds}
+
+
 def metrics_by_tag(results: Iterable[CaseResult], min_score: float) -> dict[str, RetrievalMetrics]:
     results = list(results)
     tags = sorted({tag for result in results for tag in result.case.tags})

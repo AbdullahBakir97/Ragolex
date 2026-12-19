@@ -1,6 +1,7 @@
 import time
 from dataclasses import dataclass, field
 
+from ragolex.domain.chunking import ChunkingMode
 from ragolex.domain.llm import LLM, TokenPrices, TokenUsage
 from ragolex.domain.repositories import UnitOfWork
 from ragolex.evaluation.answers import AnswerResult, CitedSource
@@ -95,7 +96,8 @@ class EvaluationService:
         self.search = search
 
     async def run(self, dataset: Dataset, *, top_k: int, chunk_size: int, overlap_size: int,
-                  answers: AnswerSettings | None = None) -> EvaluationRun:
+                  answers: AnswerSettings | None = None,
+                  chunking: ChunkingMode | None = None) -> EvaluationRun:
         project = project_name(dataset)
         # A run that was killed may have left its project behind.
         await self._delete(project)
@@ -108,7 +110,8 @@ class EvaluationService:
                                               _Bytes(document.path.read_bytes()))).file_id
                 names[key] = document.name
                 chunks += await self.processing.process(project, key, chunk_size=chunk_size,
-                                                        overlap_size=overlap_size)
+                                                        overlap_size=overlap_size,
+                                                        chunking=chunking)
             processed = time.perf_counter()
             await self.indexing.index(project)
             indexed = time.perf_counter()
