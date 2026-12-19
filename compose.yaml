@@ -1,6 +1,9 @@
 # The whole stack: docker compose up --build
 #   web app on http://localhost:3000, API on http://localhost:8000
 #   (other ports: set WEB_PORT, API_PORT or DB_PORT in .env)
+# Ports are published on this computer only (127.0.0.1). To reach them from
+#   other hosts, set PUBLISH_ADDRESS=0.0.0.0 in .env, with AUTH_ENABLED=true
+#   (see docs/configuration.md#docker-ports).
 # Only the database, to run the API with uvicorn: docker compose up -d db
 # With malware scanning of uploads: docker compose --profile scan up --build,
 #   and CLAMAV_URL=tcp://clamav:3310 in .env
@@ -19,7 +22,9 @@ services:
       POSTGRES_PASSWORD: ragolex
       POSTGRES_DB: ragolex
     ports:
-      - "${DB_PORT:-5432}:5432"
+      # Its own opt-in: the database is rarely meant for other hosts, least of
+      # all with the password above.
+      - "${DB_PUBLISH_ADDRESS:-127.0.0.1}:${DB_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
       # Its socket, for the backup service: local connections need no password.
@@ -51,7 +56,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:${API_PORT:-8000}:8000"
     volumes:
       - files:/app/assets/files
     depends_on:
@@ -121,7 +126,7 @@ services:
     build: ./frontend
     image: ${RAGOLEX_WEB_IMAGE:-ragolex-web}
     ports:
-      - "${WEB_PORT:-3000}:8080"
+      - "${PUBLISH_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:8080"
     depends_on:
       app:
         condition: service_healthy
