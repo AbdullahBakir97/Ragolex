@@ -45,6 +45,9 @@ from .models import (
     FileMetadataRequest,
     FileResponse,
     FileTagsRequest,
+    FileTextResponse,
+    FindRequest,
+    FindResponse,
     HealthResponse,
     IndexRequest,
     IndexResponse,
@@ -224,12 +227,13 @@ class Operations:
         project_id: str,
         *,
         tag: str | None = None,
+        metadata: str | None = None,
         offset: int | None = None,
         limit: int | None = None,
     ) -> FileListResponse:
         """List a project's files in upload order
         """
-        return self._request('GET', f'/api/v1/projects/{_path(project_id)}/files', query={'tag': tag, 'offset': offset, 'limit': limit}, json=None, response=FileListResponse.model_validate)
+        return self._request('GET', f'/api/v1/projects/{_path(project_id)}/files', query={'tag': tag, 'metadata': metadata, 'offset': offset, 'limit': limit}, json=None, response=FileListResponse.model_validate)
 
     def set_file_tags(
         self,
@@ -256,6 +260,35 @@ class Operations:
         Its chunks carry the new metadata at once, so searches filtering on it see the change without processing the file again.
         """
         return self._request('PUT', f'/api/v1/projects/{_path(project_id)}/files/{_path(file_id)}/metadata', query={}, json=_body(FileMetadataRequest, {'metadata': metadata}, optional=False), response=FileResponse.model_validate)
+
+    def read_file_text(
+        self,
+        project_id: str,
+        file_id: str,
+        *,
+        offset: int | None = None,
+        limit: int | None = None,
+    ) -> FileTextResponse:
+        """Read a file's text, a part at a time
+
+        Text files (Markdown, plain text, code, HTML) as they are stored; PDFs and Word documents as the text read from them. Read on from next_offset until it is null. Needs no embedding model.
+        """
+        return self._request('GET', f'/api/v1/projects/{_path(project_id)}/files/{_path(file_id)}/text', query={'offset': offset, 'limit': limit}, json=None, response=FileTextResponse.model_validate)
+
+    def find(
+        self,
+        project_id: str,
+        *,
+        metadata: dict[str, str | int | float | bool] | None | Unset = UNSET,
+        text: str | None | Unset = UNSET,
+        target: Literal['chunks', 'files'] | str | Unset = UNSET,
+        limit: int | Unset = UNSET,
+    ) -> FindResponse:
+        """Find files or chunks exactly: by metadata, or by a word in their text
+
+        An exact lookup, unlike search: {"metadata": {"row_key": "U544"}} finds the table row of decision U544, {"text": "O-128"} every passage that names card O-128. Needs no embedding model.
+        """
+        return self._request('POST', f'/api/v1/projects/{_path(project_id)}/find', query={}, json=_body(FindRequest, {'metadata': metadata, 'text': text, 'target': target, 'limit': limit}, optional=False), response=FindResponse.model_validate)
 
     def list_tags(
         self,
@@ -1391,12 +1424,13 @@ class AsyncOperations:
         project_id: str,
         *,
         tag: str | None = None,
+        metadata: str | None = None,
         offset: int | None = None,
         limit: int | None = None,
     ) -> FileListResponse:
         """List a project's files in upload order
         """
-        return await self._request('GET', f'/api/v1/projects/{_path(project_id)}/files', query={'tag': tag, 'offset': offset, 'limit': limit}, json=None, response=FileListResponse.model_validate)
+        return await self._request('GET', f'/api/v1/projects/{_path(project_id)}/files', query={'tag': tag, 'metadata': metadata, 'offset': offset, 'limit': limit}, json=None, response=FileListResponse.model_validate)
 
     async def set_file_tags(
         self,
@@ -1423,6 +1457,35 @@ class AsyncOperations:
         Its chunks carry the new metadata at once, so searches filtering on it see the change without processing the file again.
         """
         return await self._request('PUT', f'/api/v1/projects/{_path(project_id)}/files/{_path(file_id)}/metadata', query={}, json=_body(FileMetadataRequest, {'metadata': metadata}, optional=False), response=FileResponse.model_validate)
+
+    async def read_file_text(
+        self,
+        project_id: str,
+        file_id: str,
+        *,
+        offset: int | None = None,
+        limit: int | None = None,
+    ) -> FileTextResponse:
+        """Read a file's text, a part at a time
+
+        Text files (Markdown, plain text, code, HTML) as they are stored; PDFs and Word documents as the text read from them. Read on from next_offset until it is null. Needs no embedding model.
+        """
+        return await self._request('GET', f'/api/v1/projects/{_path(project_id)}/files/{_path(file_id)}/text', query={'offset': offset, 'limit': limit}, json=None, response=FileTextResponse.model_validate)
+
+    async def find(
+        self,
+        project_id: str,
+        *,
+        metadata: dict[str, str | int | float | bool] | None | Unset = UNSET,
+        text: str | None | Unset = UNSET,
+        target: Literal['chunks', 'files'] | str | Unset = UNSET,
+        limit: int | Unset = UNSET,
+    ) -> FindResponse:
+        """Find files or chunks exactly: by metadata, or by a word in their text
+
+        An exact lookup, unlike search: {"metadata": {"row_key": "U544"}} finds the table row of decision U544, {"text": "O-128"} every passage that names card O-128. Needs no embedding model.
+        """
+        return await self._request('POST', f'/api/v1/projects/{_path(project_id)}/find', query={}, json=_body(FindRequest, {'metadata': metadata, 'text': text, 'target': target, 'limit': limit}, optional=False), response=FindResponse.model_validate)
 
     async def list_tags(
         self,

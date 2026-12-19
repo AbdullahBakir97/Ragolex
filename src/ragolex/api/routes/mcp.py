@@ -12,9 +12,12 @@ from ragolex.api.dependencies import (
     SettingsDep,
     UnitOfWorkDep,
     get_embedder,
+    get_file_storage,
     get_llm,
+    get_loader_registry,
 )
 from ragolex.services.answer_service import AnswerService
+from ragolex.services.lookup_service import LookupService
 from ragolex.services.project_service import ProjectService
 from ragolex.services.search_service import SearchService
 
@@ -22,7 +25,7 @@ router = APIRouter(prefix="/api/v1", tags=["mcp"])
 
 DESCRIPTION = (
     "A Model Context Protocol server (Streamable HTTP, without sessions) with the tools "
-    "list_projects, list_files, search_knowledge and ask. Send one JSON-RPC message per POST, "
+    "list_projects, list_files, get_file, find, search_knowledge and ask. Send one JSON-RPC message per POST, "
     "with the same API key as any request; tools need the key's read or ask scope.")
 
 
@@ -44,6 +47,9 @@ async def mcp_endpoint(request: Request, principal: CountedPrincipalDep, uow: Un
     async def services(name: str) -> Any:
         if name == "projects":
             return ProjectService(uow=uow)
+        if name == "lookup":
+            return LookupService(uow=uow, storage=get_file_storage(settings),
+                                 loaders=get_loader_registry())
         search = SearchService(uow=uow, embedder=get_embedder(request), mode=settings.SEARCH_MODE,
                                reranker=request.app.state.reranker,
                                rerank_candidates=settings.RERANK_CANDIDATES)

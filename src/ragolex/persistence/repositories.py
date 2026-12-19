@@ -61,6 +61,7 @@ from ragolex.domain.models import (
     EvaluationRun,
     Feedback,
     FeedbackCounts,
+    FileChunk,
     FileRecord,
     Invitation,
     Job,
@@ -850,16 +851,18 @@ class SqlFileRepository:
         return _file(row) if row else None
 
     async def list_for_project(self, project_id: int, *, offset: int, limit: int,
-                               tag: str | None = None) -> list[FileRecord]:
+                               tag: str | None = None,
+                               metadata: Mapping[str, Any] | None = None) -> list[FileRecord]:
         rows = await self.session.scalars(
-            _with_tag(select(FileRow).where(FileRow.project_id == project_id), tag)
+            _with_tag(select(FileRow).where(FileRow.project_id == project_id), tag, metadata)
             .order_by(FileRow.created_at, FileRow.id).offset(offset).limit(limit))
         return [_file(row) for row in rows]
 
-    async def count_for_project(self, project_id: int, *, tag: str | None = None) -> int:
+    async def count_for_project(self, project_id: int, *, tag: str | None = None,
+                                metadata: Mapping[str, Any] | None = None) -> int:
         return await _number(self.session, _with_tag(
             select(func.count()).select_from(FileRow).where(FileRow.project_id == project_id),
-            tag))
+            tag, metadata))
 
     async def tag_counts(self, project_id: int) -> list[TagCount]:
         tag = func.unnest(FileRow.tags).label("tag")
@@ -880,8 +883,13 @@ def _to_embed(stale_for: str | None) -> ColumnElement[bool]:
     return or_(missing, ChunkRow.embedded_with.is_distinct_from(stale_for))
 
 
-def _with_tag(query: _Query, tag: str | None) -> _Query:
-    return query if tag is None else query.where(FileRow.tags.any_() == tag)
+def _with_tag(query: _Query, tag: str | None,
+              metadata: Mapping[str, Any] | None = None) -> _Query:
+    if tag is not None:
+        query = query.where(FileRow.tags.any_() == tag)
+    if metadata:
+        query = query.where(FileRow.meta.contains(dict(metadata)))
+    return query
 
 
 class SqlChunkRepository:
@@ -944,6 +952,21 @@ class SqlChunkRepository:
         return await _number(self.session,
             select(func.count()).select_from(ChunkRow)
             .where(ChunkRow.project_id == project_id, ChunkRow.embedding.is_not(None)))
+
+    async def find(self, project_id: int, *, metadata: Mapping[str, Any] | None = None,
+                   token: str | None = None, limit: int) -> list[FileChunk]:
+        query = (select(ChunkRow.chunk_index, ChunkRow.text, ChunkRow.meta, FileRow.key)
+                 .join(FileRow, FileRow.id == ChunkRow.file_id)
+                 .where(ChunkRow.project_id == project_id))
+        if metadata:
+            query = query.where(ChunkRow.meta.contains(dict(metadata)))
+        if token:
+            query = query.where(ChunkRow.text.regexp_match(whole_word_pattern(token), "i"))
+        rows = await self.session.execute(
+            query.order_by(FileRow.created_at, FileRow.id, ChunkRow.chunk_index).limit(limit))
+        return [FileChunk(file_key=row.key,
+                          chunk=Chunk(index=row.chunk_index, text=row.text, metadata=row.meta))
+                for row in rows]
 
     async def search(self, project_id: int, embedding: Sequence[float], *, top_k: int,
                      min_score: float | None, query: str | None = None,
@@ -1032,6 +1055,17 @@ class SqlChunkRepository:
             ORDER BY fused.score DESC, similarity DESC, c.id
             LIMIT :wanted
         """
+
+
+def whole_word_pattern(token: str) -> str:
+    """A PostgreSQL regular expression matching ``token`` as a whole word.
+
+    ``U544`` matches in "decision U544:" and "(U544)" but not in "U5440";
+    every character but letters and digits is escaped, so a token is
+    never read as a pattern.
+    """
+    escaped = "".join(char if char.isalnum() else "\\" + char for char in token)
+    return f"(^|[^[:alnum:]_]){escaped}($|[^[:alnum:]_])"
 
 
 def _filter_sql(filters: SearchFilters | None, params: dict[str, Any]) -> str:

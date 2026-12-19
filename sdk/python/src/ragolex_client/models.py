@@ -400,10 +400,39 @@ class FileTagsRequest(Model):
     tags: list[str] = Field(description="The file's tags from now on; [] removes them all.")
 
 
+class FileTextResponse(Model):
+    file_id: str
+    text: str = Field(description="The file's text from offset on, at most limit characters.")
+    offset: int = Field(description='Where this text starts, in characters.')
+    total_characters: int = Field(description="The length of the file's whole text.")
+    next_offset: int | None = Field(default=None, description='The offset to read the rest from; null when this reached the end.')
+
+
+class FindRequest(Model):
+    """Give metadata, text, or both; what is found has all of them."""
+
+    metadata: dict[str, str | int | float | bool] | None = Field(default=None, description='Values the metadata must have: a file\'s own (e.g. {"id": "U544"}) or, for chunks, the chunk\'s too (e.g. {"row_key": "U544"}).')
+    text: str | None = Field(default=None, description='A word or id the chunk\'s text must contain as a whole word, ignoring case: "U544" does not match "U5440". Not for files.')
+    target: Literal['chunks', 'files'] | str = Field(default='chunks', description='Find chunks (passages), or whole files by their metadata.')
+    limit: int = Field(default=20, description='Most results to return.')
+
+
+class FindResponse(Model):
+    files: list[FileResponse] = Field(description='With target files: the files found.')
+    chunks: list[FoundChunkResponse] = Field(description='With target chunks: the chunks found.')
+
+
 class FlashcardResponse(Model):
     front: str
     back: str
     sources: list[int]
+
+
+class FoundChunkResponse(Model):
+    chunk_index: int
+    text: str
+    metadata: dict[str, Any]
+    file_id: str
 
 
 class HTTPValidationError(Model):
@@ -987,5 +1016,5 @@ class WorkspaceResponse(Model):
     role: Literal['owner', 'admin', 'editor', 'viewer'] | str
 
 
-for _model in (AcceptInvitationRequest, ApiKeyCreatedResponse, ApiKeyRequest, ApiKeyResponse, AskRequest, AskResponse, AssistantResponse, AssistantUpdateRequest, AuditActor, AuditEventResponse, AuditListResponse, AuditUser, BodyUploadData, BotListResponse, BotRequest, BotResponse, BotUpdateRequest, CardListResponse, CardRequest, CardResponse, CardSourceResponse, CardsRequest, ChunkListResponse, ChunkResponse, CitationResponse, ConnectionListResponse, ConnectionResponse, ConnectionStartRequest, ConnectionStartResponse, ConversationCreateRequest, ConversationDetailResponse, ConversationListResponse, ConversationResponse, DayUsageResponse, DeckRequest, DeckResponse, DeliveryListResponse, DeliveryResponse, DnsRecord, DomainRequest, DomainResponse, ErrorResponse, EvaluationRunListResponse, EvaluationRunResponse, FeedbackListResponse, FeedbackRequest, FeedbackResponse, FileListResponse, FileMetadataRequest, FileResponse, FileTagsRequest, FlashcardResponse, HTTPValidationError, HealthResponse, IndexRequest, IndexResponse, InvitationCreatedResponse, InvitationPreviewResponse, InvitationRequest, InvitationResponse, InvitationTokenRequest, JobListResponse, JobRequest, JobResponse, KeyPointResponse, LoginRequest, MeResponse, MemberResponse, MessageResponse, Meter, ModelShareResponse, PasswordChangeRequest, PasswordResetConfirmRequest, PasswordResetRequest, ProcessRequest, ProcessResponse, ProjectListItem, ProjectListResponse, ProjectResponse, ProjectSettingsResponse, ProjectSettingsUpdateRequest, ProjectShareResponse, ProjectUsageResponse, QuizQuestionResponse, RatedAnswerResponse, ReviewCardResponse, ReviewQueueResponse, ReviewRequest, RoleRequest, SearchFiltersRequest, SearchRequest, SearchResponse, SearchResult, SearchStepResponse, SessionResponse, SignupRequest, SiteResponse, SourceListResponse, SourcePageResponse, SourcePagesResponse, SourceRequest, SourceResponse, SsoDiscoverRequest, SsoDiscoverResponse, SsoProviderResponse, SsoSettingsRequest, SsoSettingsResponse, StudyRequest, StudyResponse, StudySourceResponse, TagListResponse, TagResponse, TenantUsageResponse, UploadResponse, UsageHistoryResponse, UsageResponse, UserResponse, ValidationError, WebhookCreatedResponse, WebhookListResponse, WebhookRequest, WebhookResponse, WelcomeResponse, WidgetAskRequest, WidgetConfigResponse, WidgetListResponse, WidgetRequest, WidgetResponse, WidgetUpdateRequest, WorkspaceRequest, WorkspaceResponse,):
+for _model in (AcceptInvitationRequest, ApiKeyCreatedResponse, ApiKeyRequest, ApiKeyResponse, AskRequest, AskResponse, AssistantResponse, AssistantUpdateRequest, AuditActor, AuditEventResponse, AuditListResponse, AuditUser, BodyUploadData, BotListResponse, BotRequest, BotResponse, BotUpdateRequest, CardListResponse, CardRequest, CardResponse, CardSourceResponse, CardsRequest, ChunkListResponse, ChunkResponse, CitationResponse, ConnectionListResponse, ConnectionResponse, ConnectionStartRequest, ConnectionStartResponse, ConversationCreateRequest, ConversationDetailResponse, ConversationListResponse, ConversationResponse, DayUsageResponse, DeckRequest, DeckResponse, DeliveryListResponse, DeliveryResponse, DnsRecord, DomainRequest, DomainResponse, ErrorResponse, EvaluationRunListResponse, EvaluationRunResponse, FeedbackListResponse, FeedbackRequest, FeedbackResponse, FileListResponse, FileMetadataRequest, FileResponse, FileTagsRequest, FileTextResponse, FindRequest, FindResponse, FlashcardResponse, FoundChunkResponse, HTTPValidationError, HealthResponse, IndexRequest, IndexResponse, InvitationCreatedResponse, InvitationPreviewResponse, InvitationRequest, InvitationResponse, InvitationTokenRequest, JobListResponse, JobRequest, JobResponse, KeyPointResponse, LoginRequest, MeResponse, MemberResponse, MessageResponse, Meter, ModelShareResponse, PasswordChangeRequest, PasswordResetConfirmRequest, PasswordResetRequest, ProcessRequest, ProcessResponse, ProjectListItem, ProjectListResponse, ProjectResponse, ProjectSettingsResponse, ProjectSettingsUpdateRequest, ProjectShareResponse, ProjectUsageResponse, QuizQuestionResponse, RatedAnswerResponse, ReviewCardResponse, ReviewQueueResponse, ReviewRequest, RoleRequest, SearchFiltersRequest, SearchRequest, SearchResponse, SearchResult, SearchStepResponse, SessionResponse, SignupRequest, SiteResponse, SourceListResponse, SourcePageResponse, SourcePagesResponse, SourceRequest, SourceResponse, SsoDiscoverRequest, SsoDiscoverResponse, SsoProviderResponse, SsoSettingsRequest, SsoSettingsResponse, StudyRequest, StudyResponse, StudySourceResponse, TagListResponse, TagResponse, TenantUsageResponse, UploadResponse, UsageHistoryResponse, UsageResponse, UserResponse, ValidationError, WebhookCreatedResponse, WebhookListResponse, WebhookRequest, WebhookResponse, WelcomeResponse, WidgetAskRequest, WidgetConfigResponse, WidgetListResponse, WidgetRequest, WidgetResponse, WidgetUpdateRequest, WorkspaceRequest, WorkspaceResponse,):
     _model.model_rebuild()

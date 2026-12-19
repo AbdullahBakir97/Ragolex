@@ -12,6 +12,7 @@ Notable changes to Ragolex, newest first. The API's promises are in [docs/versio
 - **File metadata.** An upload (`metadata`, a JSON object, through the API, the SDKs and the new `ragolex upload` command) and GitHub sync (each file's `repository`, `path` and Markdown front matter) can say what a file is, such as its id, kind, status, date or lane. Its chunks carry it beside the chunker's own metadata, so the `metadata` search filter matches both; `PUT /api/v1/projects/{project_id}/files/{file_id}/metadata` replaces it. See [File metadata](docs/api.md#file-metadata).
 - **Filters in the MCP tools.** `search_knowledge` and `ask` take `metadata`, `file_ids` and `max_per_file` besides `tags`.
 - **`ragolex upload`** uploads local files into a project, with tags, metadata and a chunking mode, and queues them for the workers.
+- **Exact lookups.** `GET /api/v1/projects/{project_id}/files/{file_id}/text` reads a file's text a part at a time; `POST /api/v1/projects/{project_id}/find` finds chunks or files by metadata values (such as `{"row_key": "U544"}`) or by a whole word or id in their text; file listings filter by metadata (`?metadata=`). The MCP server gains the matching read-only tools `get_file` and `find`, and `list_files` takes a `metadata` filter and shows each file's metadata. None of them needs an embedding model. See [Exact lookups](docs/api.md#exact-lookups).
 
 ### Upgrading
 

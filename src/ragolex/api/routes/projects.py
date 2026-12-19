@@ -1,6 +1,6 @@
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
 from ragolex.api.dependencies import (
     ADMIN,
@@ -8,6 +8,7 @@ from ragolex.api.dependencies import (
     WRITE,
     AssistantServiceDep,
     DeletionServiceDep,
+    LookupServiceDep,
     ProjectServiceDep,
     TagServiceDep,
 )
@@ -21,6 +22,11 @@ from ragolex.api.schemas import (
     FileMetadataRequest,
     FileResponse,
     FileTagsRequest,
+    FileTextResponse,
+    FindRequest,
+    FindResponse,
+    FoundChunkResponse,
+    MetadataQuery,
     Pagination,
     ProjectId,
     ProjectListItem,
@@ -34,8 +40,16 @@ from ragolex.api.schemas import (
     TagResponse,
     error_responses,
 )
-from ragolex.core.errors import FileNotFound, ProjectNotFound, TagInvalid
+from ragolex.core.errors import (
+    FileNotFound,
+    MetadataInvalid,
+    ProcessingFailed,
+    ProjectNotFound,
+    TagInvalid,
+)
+from ragolex.domain.file_metadata import MetadataError, clean_metadata
 from ragolex.domain.models import FileRecord, Project
+from ragolex.services.lookup_service import DEFAULT_READ_CHARACTERS, MAX_READ_CHARACTERS
 from ragolex.services.tag_service import clean_tags
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
@@ -126,11 +140,13 @@ async def get_usage(project_id: ProjectId, service: ProjectServiceDep) -> Projec
 
 @router.get("/{project_id}/files", dependencies=[READ],
             summary="List a project's files in upload order",
-            responses=error_responses(ProjectNotFound, TagInvalid))
+            responses=error_responses(ProjectNotFound, TagInvalid, MetadataInvalid))
 async def list_files(project_id: ProjectId, page: PaginationDep,
-                     service: ProjectServiceDep, tag: TagQuery = None) -> FileListResponse:
+                     service: ProjectServiceDep, tag: TagQuery = None,
+                     metadata: MetadataQuery = None) -> FileListResponse:
     tag = clean_tags([tag])[0] if tag is not None else None
-    result = await service.list_files(project_id, offset=page.offset, limit=page.limit, tag=tag)
+    result = await service.list_files(project_id, offset=page.offset, limit=page.limit, tag=tag,
+                                      metadata=_metadata_query(metadata))
     return FileListResponse(total=result.total, offset=result.offset, limit=result.limit,
                             items=[_file_response(record) for record in result.items])
 
@@ -154,6 +170,52 @@ async def set_file_metadata(project_id: ProjectId, file_id: FileIdPath,
                             request: FileMetadataRequest,
                             service: ProjectServiceDep) -> FileResponse:
     return _file_response(await service.set_file_metadata(project_id, file_id, request.metadata))
+
+
+@router.get("/{project_id}/files/{file_id}/text", dependencies=[READ],
+            summary="Read a file's text, a part at a time",
+            description="Text files (Markdown, plain text, code, HTML) as they are stored; PDFs "
+                        "and Word documents as the text read from them. Read on from "
+                        "next_offset until it is null. Needs no embedding model.",
+            responses=error_responses(ProjectNotFound, FileNotFound, ProcessingFailed))
+async def read_file_text(
+        project_id: ProjectId, file_id: FileIdPath, service: LookupServiceDep,
+        offset: Annotated[int, Query(ge=0, description="The first character to return.")] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_READ_CHARACTERS,
+                                    description="Most characters to return.")]
+        = DEFAULT_READ_CHARACTERS) -> FileTextResponse:
+    part = await service.read_file(project_id, file_id, offset=offset, limit=limit)
+    return FileTextResponse(file_id=part.record.key, text=part.text, offset=part.offset,
+                            total_characters=part.total, next_offset=part.next_offset)
+
+
+@router.post("/{project_id}/find", dependencies=[READ],
+             summary="Find files or chunks exactly: by metadata, or by a word in their text",
+             description="An exact lookup, unlike search: {\"metadata\": {\"row_key\": "
+                         "\"U544\"}} finds the table row of decision U544, {\"text\": \"O-128\"} "
+                         "every passage that names card O-128. Needs no embedding model.",
+             responses=error_responses(ProjectNotFound))
+async def find(project_id: ProjectId, request: FindRequest,
+               service: LookupServiceDep) -> FindResponse:
+    if request.target == "files":
+        files = await service.find_files(project_id, metadata=request.metadata or {},
+                                         limit=request.limit)
+        return FindResponse(files=[_file_response(record) for record in files], chunks=[])
+    found = await service.find_chunks(project_id, metadata=request.metadata,
+                                      token=request.text, limit=request.limit)
+    return FindResponse(files=[], chunks=[
+        FoundChunkResponse(file_id=hit.file_key, chunk_index=hit.chunk.index,
+                           text=hit.chunk.text, metadata=hit.chunk.metadata) for hit in found])
+
+
+def _metadata_query(value: str | None) -> dict[str, Any] | None:
+    """The ?metadata= JSON object, checked like file metadata."""
+    if value is None or not value.strip():
+        return None
+    try:
+        return clean_metadata(value)
+    except MetadataError as exc:
+        raise MetadataInvalid(str(exc)) from exc
 
 
 @router.get("/{project_id}/tags", dependencies=[READ],

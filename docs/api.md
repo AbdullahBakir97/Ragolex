@@ -442,6 +442,8 @@ A `model` of `null` counts the questions that matched no source, for which no mo
 | `PATCH` | `/api/v1/projects/{project_id}/assistant` | Change the assistant's name and instructions (`admin`) |
 | `GET`, `PATCH` | `/api/v1/projects/{project_id}/settings` | How the project's files are cut into chunks ([Chunking by structure](#chunking-by-structure)); `PATCH` needs `write`, and creates the project if needed |
 | `GET` | `/api/v1/projects/{project_id}/files` | List a project's files (paged; `?tag=` filters) |
+| `GET` | `/api/v1/projects/{project_id}/files/{file_id}/text` | Read a file's text, a part at a time ([Exact lookups](#exact-lookups)) |
+| `POST` | `/api/v1/projects/{project_id}/find` | Find files or chunks exactly, by metadata or a whole word ([Exact lookups](#exact-lookups)) |
 | `PUT` | `/api/v1/projects/{project_id}/files/{file_id}/metadata` | Replace a file's [metadata](#file-metadata), on its chunks too (`write`) |
 | `PUT` | `/api/v1/projects/{project_id}/files/{file_id}/tags` | Replace a file's tags (`write`) |
 | `GET` | `/api/v1/projects/{project_id}/tags` | The project's tags, with how many files have each |
@@ -631,6 +633,41 @@ The file's chunks carry its metadata too, beside what Ragolex sets on them (`sou
 - [GitHub sources](#feeds-and-github-repositories) give each file its `repository` and `path`, and a Markdown file the plain `key: value` lines of its front matter.
 - `ragolex upload <project> <files...>` uploads local files with `--metadata`, `--tags` and `--chunking`, and queues a job per new file for the workers.
 - File listings show each file's `metadata`.
+
+## Exact lookups
+
+Search finds what is close in meaning. When the id or the exact term is known ("decision U544", "card O-128"), these lookups find it exactly, from the database and the stored files only: they need no embedding model, and never miss an exact match.
+
+**A file's text**, a part at a time: text files (Markdown, plain text, code, HTML) as they are stored, PDFs and Word documents as the text read from them. Read on from `next_offset` until it is `null`; `limit` is at most 100,000 characters (20,000 by default).
+
+```bash
+curl "http://localhost:8000/api/v1/projects/game/files/a16q20nzrtvj_decisions.md/text?offset=0&limit=20000"
+```
+
+```json
+{"file_id": "a16q20nzrtvj_decisions.md", "text": "# Decisions\n\n| Id | ...", "offset": 0,
+ "total_characters": 48211, "next_offset": 20000}
+```
+
+**Find** chunks (or files) by [metadata](#file-metadata) values, by a word or id their text contains, or both:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/projects/game/find -H "Content-Type: application/json" \
+  -d '{"metadata": {"row_key": "U544"}}'                       # the table row of U544
+curl -X POST http://localhost:8000/api/v1/projects/game/find -H "Content-Type: application/json" \
+  -d '{"text": "O-128"}'                                        # every passage naming O-128
+curl -X POST http://localhost:8000/api/v1/projects/game/find -H "Content-Type: application/json" \
+  -d '{"metadata": {"kind": "card"}, "target": "files"}'        # files by their metadata
+```
+
+| Field | Default | Rules |
+|---|---|---|
+| `metadata` | | Up to 10 values the metadata must have: the file's own, and for chunks the chunk's too (`row_key`, `section`, `page`...) |
+| `text` | | 1–200 characters the chunk's text must contain as a whole word, ignoring case: `U544` matches "decision U544:" and "(U544)", not "U5440". Not with `target: files` |
+| `target` | `chunks` | `chunks` (passages, in file and chunk order) or `files` |
+| `limit` | `20` | 1–100 |
+
+At least one of `metadata` and `text` is needed. The response has `chunks` (each with its `file_id`, `chunk_index`, `text` and `metadata`) or `files`. File listings filter by metadata too: `GET .../files?metadata={"kind":"decision"}`.
 
 ## Delete files and projects
 
@@ -828,7 +865,9 @@ Webhooks reach only public addresses: an address on this server's network (`loca
 | Tool | Scope | Does |
 |---|---|---|
 | `list_projects` | `read` | Lists the tenant's projects, with files and indexed chunks |
-| `list_files` | `read` | Lists a project's files, with their tags |
+| `list_files` | `read` | Lists a project's files, with their tags and [metadata](#file-metadata); `metadata` keeps those that have its values |
+| `get_file` | `read` | A file's full text by its id, a part at a time (`offset`, `max_chars`); says where to read on ([Exact lookups](#exact-lookups)) |
+| `find` | `read` | Passages, or files (`target: "files"`), found exactly by `metadata` values and/or a whole word or id in their `text`; no embedding model needed |
 | `search_knowledge` | `read` | The best matching passages, each with file, page or section, and score |
 | `ask` | `ask` | An answer from the documents with `[n]` citations and its sources; counts against the answer quota |
 

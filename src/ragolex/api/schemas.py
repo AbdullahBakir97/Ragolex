@@ -55,6 +55,9 @@ Tags = Annotated[list[str], AfterValidator(lambda tags: list(normalize_tags(tags
                  Field(max_length=MAX_TAGS_PER_FILE, description=TAGS_DESCRIPTION,
                        examples=[["guides", "v2"]])]
 TagQuery = Annotated[str | None, Query(max_length=64, description="Only files with this tag.")]
+MetadataQuery = Annotated[str | None, Query(
+    max_length=2000, description="Only files whose metadata has these values: a JSON object, "
+                                 "e.g. {\"kind\": \"decision\"}.")]
 
 
 @dataclass
@@ -432,6 +435,52 @@ class ChunkListResponse(BaseModel):
     offset: int
     limit: int
     items: list[ChunkResponse]
+
+
+class FileTextResponse(BaseModel):
+    file_id: str
+    text: str = Field(description="The file's text from offset on, at most limit characters.")
+    offset: int = Field(description="Where this text starts, in characters.")
+    total_characters: int = Field(description="The length of the file's whole text.")
+    next_offset: int | None = Field(
+        description="The offset to read the rest from; null when this reached the end.")
+
+
+MetadataValues = dict[str, str | int | float | bool]
+
+
+class FindRequest(BaseModel):
+    """Give metadata, text, or both; what is found has all of them."""
+
+    metadata: MetadataValues | None = Field(
+        default=None, max_length=10,
+        description="Values the metadata must have: a file's own (e.g. {\"id\": \"U544\"}) "
+                    "or, for chunks, the chunk's too (e.g. {\"row_key\": \"U544\"}).",
+        examples=[{"id": "U544"}])
+    text: str | None = Field(
+        default=None, min_length=1, max_length=200,
+        description="A word or id the chunk's text must contain as a whole word, ignoring "
+                    "case: \"U544\" does not match \"U5440\". Not for files.")
+    target: Literal["chunks", "files"] = Field(
+        default="chunks", description="Find chunks (passages), or whole files by their metadata.")
+    limit: int = Field(default=20, ge=1, le=100, description="Most results to return.")
+
+    @model_validator(mode="after")
+    def check_something_to_find(self) -> "FindRequest":
+        if not self.metadata and not self.text:
+            raise ValueError("give metadata, text, or both")
+        if self.target == "files" and self.text:
+            raise ValueError("files are found by their metadata only; leave out text")
+        return self
+
+
+class FoundChunkResponse(ChunkResponse):
+    file_id: str
+
+
+class FindResponse(BaseModel):
+    files: list[FileResponse] = Field(description="With target files: the files found.")
+    chunks: list[FoundChunkResponse] = Field(description="With target chunks: the chunks found.")
 
 
 ConversationIdPath = Annotated[UUID, Path(description="The conversation's id.")]
