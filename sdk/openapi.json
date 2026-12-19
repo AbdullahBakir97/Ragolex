@@ -14414,6 +14414,57 @@
                 "v2"
               ]
             ]
+          },
+          "include": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f]+$"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Include",
+            "description": "GitHub only: the files to keep, by glob pattern from the repository's root (\"*.py\" in any folder, \"tools/**/*.py\", \"data/*.json\"), of any readable type: documents, source code, data (JSON, CSV, YAML, TOML) and scripts (PowerShell, shell). Empty keeps the repository's documents.",
+            "examples": [
+              [
+                "**/*.md",
+                "**/*.py",
+                "data/**/*.json"
+              ]
+            ]
+          },
+          "exclude": {
+            "items": {
+              "type": "string",
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f]+$"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Exclude",
+            "description": "GitHub only: files to leave out, by glob pattern, whatever include says. They are never fetched, so confidential folders never reach the server: \"confidential/**\".",
+            "examples": [
+              [
+                "confidential/**",
+                "*.secret.json"
+              ]
+            ]
+          },
+          "max_file_kb": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1048576.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max File Kb",
+            "description": "GitHub only: leave out files larger than this many kilobytes; empty keeps the server's upload limit (FILE_MAX_SIZE)."
           }
         },
         "type": "object",
@@ -14514,6 +14565,34 @@
             "type": "array",
             "title": "Tags",
             "description": "Given to the pages it stores."
+          },
+          "include": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Include",
+            "description": "A repository's files kept, by glob pattern."
+          },
+          "exclude": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude",
+            "description": "A repository's files left out, by glob pattern."
+          },
+          "max_file_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max File Kb",
+            "description": "The largest file kept, in KB."
           },
           "created_at": {
             "type": "string",

@@ -13,7 +13,7 @@ import httpx2
 
 from ragolex.core.errors import CrawlFailed
 from ragolex.core.network import is_public_address
-from ragolex.domain.crawler import CrawledPage, UnreachablePage
+from ragolex.domain.crawler import CrawledPage, CrawlOptions, UnreachablePage
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +105,7 @@ class WebsiteCrawler:
                                                          follow_redirects=False)
 
     async def crawl(self, start_url: str, max_pages: int,
-                    access_token: str | None = None,
+                    access_token: str | None = None, options: CrawlOptions | None = None,
                     ) -> AsyncIterator[CrawledPage | UnreachablePage]:
         start = normalize(start_url)
         if start is None:

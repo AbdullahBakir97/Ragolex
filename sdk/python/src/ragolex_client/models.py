@@ -784,6 +784,9 @@ class SourceRequest(Model):
     max_pages: int = Field(default=50, description='Most pages to keep.')
     sync_interval_hours: int = Field(default=24, description='Sync again after this many hours; 0 syncs only when asked.')
     tags: list[str] | None = Field(default=None, description='Given to the pages it stores.')
+    include: list[str] | None = Field(default=None, description='GitHub only: the files to keep, by glob pattern from the repository\'s root ("*.py" in any folder, "tools/**/*.py", "data/*.json"), of any readable type: documents, source code, data (JSON, CSV, YAML, TOML) and scripts (PowerShell, shell). Empty keeps the repository\'s documents.')
+    exclude: list[str] | None = Field(default=None, description='GitHub only: files to leave out, by glob pattern, whatever include says. They are never fetched, so confidential folders never reach the server: "confidential/**".')
+    max_file_kb: int | None = Field(default=None, description="GitHub only: leave out files larger than this many kilobytes; empty keeps the server's upload limit (FILE_MAX_SIZE).")
 
 
 class SourceResponse(Model):
@@ -799,6 +802,9 @@ class SourceResponse(Model):
     next_sync_at: datetime | None = Field(default=None, description='When it is next due; null when it is synced only when asked.')
     last_error: str | None = Field(default=None, description='Why the last sync could not crawl the site; the pages it had are kept meanwhile.')
     tags: list[str] = Field(description='Given to the pages it stores.')
+    include: list[str] | None = Field(default=None, description="A repository's files kept, by glob pattern.")
+    exclude: list[str] | None = Field(default=None, description="A repository's files left out, by glob pattern.")
+    max_file_kb: int | None = Field(default=None, description='The largest file kept, in KB.')
     created_at: datetime
 
 

@@ -28,6 +28,7 @@ from ragolex.domain.chunking import (
     ChunkingMode,
 )
 from ragolex.domain.file_metadata import MetadataError, clean_metadata
+from ragolex.domain.globs import MAX_PATTERN_LENGTH, MAX_PATTERNS
 from ragolex.domain.models import ReviewGrade, SearchFilters
 from ragolex.domain.signals import ResponseSignal
 from ragolex.domain.tags import MAX_TAGS_PER_FILE, normalize_tags
@@ -1254,6 +1255,10 @@ DEFAULT_CONNECTED_URLS = {"notion": "https://www.notion.so/",
                           "google_drive": "https://drive.google.com/drive/my-drive"}
 
 
+GlobPattern = Annotated[str, Field(min_length=1, max_length=MAX_PATTERN_LENGTH,
+                                   pattern=r"^[^\x00-\x1f]+$")]
+
+
 class SourceRequest(BaseModel):
     kind: SourceKind = Field(
         default="website",
@@ -1280,6 +1285,22 @@ class SourceRequest(BaseModel):
         default=24, ge=0, le=24 * 30,
         description="Sync again after this many hours; 0 syncs only when asked.")
     tags: Tags = Field(default_factory=list, description="Given to the pages it stores.")
+    include: list[GlobPattern] = Field(
+        default_factory=list, max_length=MAX_PATTERNS,
+        description="GitHub only: the files to keep, by glob pattern from the repository's root "
+                    "(\"*.py\" in any folder, \"tools/**/*.py\", \"data/*.json\"), of any "
+                    "readable type: documents, source code, data (JSON, CSV, YAML, TOML) and "
+                    "scripts (PowerShell, shell). Empty keeps the repository's documents.",
+        examples=[["**/*.md", "**/*.py", "data/**/*.json"]])
+    exclude: list[GlobPattern] = Field(
+        default_factory=list, max_length=MAX_PATTERNS,
+        description="GitHub only: files to leave out, by glob pattern, whatever include says. "
+                    "They are never fetched, so confidential folders never reach the server: "
+                    "\"confidential/**\".", examples=[["confidential/**", "*.secret.json"]])
+    max_file_kb: int | None = Field(
+        default=None, ge=1, le=1024 * 1024,
+        description="GitHub only: leave out files larger than this many kilobytes; empty keeps "
+                    "the server's upload limit (FILE_MAX_SIZE).")
 
     @field_validator("url")
     @classmethod
@@ -1306,6 +1327,8 @@ class SourceRequest(BaseModel):
             raise ValueError("only notion and google_drive sources take a connection_id")
         if url is None:
             raise ValueError(f"a {self.kind} source needs a url")
+        if self.kind != "github" and (self.include or self.exclude or self.max_file_kb):
+            raise ValueError("include, exclude and max_file_kb are for github sources")
         if self.kind == "github" and parse_repository(url) is None:
             raise ValueError("a github source's url must be https://github.com/<owner>/<repo>, "
                              "optionally with /tree/<branch>/<folder>")
@@ -1328,6 +1351,11 @@ class SourceResponse(BaseModel):
     last_error: str | None = Field(description="Why the last sync could not crawl the site; "
                                                "the pages it had are kept meanwhile.")
     tags: list[str] = Field(description="Given to the pages it stores.")
+    include: list[str] = Field(default_factory=list,
+                               description="A repository's files kept, by glob pattern.")
+    exclude: list[str] = Field(default_factory=list,
+                               description="A repository's files left out, by glob pattern.")
+    max_file_kb: int | None = Field(default=None, description="The largest file kept, in KB.")
     created_at: datetime
 
 

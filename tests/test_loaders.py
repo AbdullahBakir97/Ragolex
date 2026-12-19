@@ -218,3 +218,16 @@ def test_docx_loader_rejects_a_file_that_is_not_a_word_document(tmp_path):
 
     with pytest.raises(zipfile.BadZipFile):
         DocxLoader().load(path, source="fake.docx")
+
+
+@pytest.mark.parametrize("name", ["cards.json", "cards.csv", "game.yaml", "game.yml",
+                                  "game.toml", "deploy.ps1", "run.sh"])
+def test_data_and_scripts_are_read_as_plain_text(tmp_path, name):
+    from ragolex.loaders.registry import default_loader_registry
+
+    path = tmp_path / name
+    path.write_text('{"id": "O-128"}\n')
+
+    [document] = default_loader_registry().get(name).load(path, source=name)
+
+    assert document.text.strip() == '{"id": "O-128"}'

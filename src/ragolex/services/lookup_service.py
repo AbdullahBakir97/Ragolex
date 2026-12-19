@@ -19,6 +19,7 @@ from ragolex.core.errors import (
     ProcessingFailed,
     ProjectNotFound,
 )
+from ragolex.domain.file_types import is_text_type
 from ragolex.domain.models import FileChunk, FileRecord, Project
 from ragolex.domain.repositories import UnitOfWork
 from ragolex.loaders.registry import LoaderRegistry
@@ -77,7 +78,7 @@ class LookupService:
     def _text(self, record: FileRecord, path: Path) -> str:
         try:
             with self.storage.plaintext(path) as plain:
-                if record.content_type.startswith("text/"):
+                if is_text_type(record.content_type):
                     return plain.read_text(encoding="utf-8", errors="replace")
                 documents = self.loaders.get(record.key).load(plain, source=record.key)
         except AppError:

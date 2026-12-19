@@ -32,6 +32,9 @@ def test_every_setting_has_a_default(no_settings):
         "text/javascript", "text/x-c", "text/x-c++", "text/x-csharp", "text/x-go", "text/x-java",
         "text/x-kotlin", "text/x-php", "text/x-python", "text/x-rust", "text/x-swift",
         "text/x-typescript",
+        # Data and scripts
+        "application/json", "application/toml", "application/yaml", "text/csv",
+        "text/x-powershell", "text/x-shellscript",
     ]
     assert (settings.FILE_MAX_SIZE, settings.FILE_DEFAULT_CHUNK_SIZE) == (10, 512_000)
 

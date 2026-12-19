@@ -39,6 +39,24 @@ CODE_TYPES = {extension: _LANGUAGE_TYPES[language]
               for extension, language in CODE_LANGUAGES.items()}
 CONTENT_TYPES.update(CODE_TYPES)
 
+# Data and scripts, read as plain text.
+DATA_TYPES = {
+    ".json": "application/json",
+    ".csv": "text/csv",
+    ".yaml": "application/yaml", ".yml": "application/yaml",
+    ".toml": "application/toml",
+    ".ps1": "text/x-powershell",
+    ".sh": "text/x-shellscript",
+}
+CONTENT_TYPES.update(DATA_TYPES)
+# Types outside text/* that are text all the same.
+_TEXT_APPLICATION_TYPES = {"application/json", "application/yaml", "application/toml"}
+
+
+def is_text_type(content_type: str) -> bool:
+    """Whether files of this type are text, to be read as they are."""
+    return content_type.startswith("text/") or content_type in _TEXT_APPLICATION_TYPES
+
 # What clients send when they don't know a file's type.
 _GENERIC = {"", "application/octet-stream"}
 # Other names for the same types.
@@ -49,11 +67,12 @@ def content_type_for(file_name: str, declared: str | None) -> str | None:
     """The content type of an upload: the declared one, or the extension's.
 
     Browsers often send no type, or a generic one, for Markdown files;
-    the extension decides then. For source code the extension always
-    decides: browsers name code types inconsistently (a TypeScript file
+    the extension decides then. For source code, data and scripts the
+    extension always decides: browsers name code types inconsistently (a TypeScript file
     can arrive as ``video/mp2t``), and the content check still applies.
     """
-    if code_type := CODE_TYPES.get(PurePath(file_name).suffix.lower()):
+    extension = PurePath(file_name).suffix.lower()
+    if code_type := CODE_TYPES.get(extension) or DATA_TYPES.get(extension):
         return code_type
     declared = (declared or "").split(";")[0].strip().lower()
     if declared in _GENERIC:
@@ -83,7 +102,7 @@ def content_mismatch(content_type: str, head: bytes) -> str | None:
         return None if b"%PDF-" in head[:1024] else "it is not a PDF"
     if content_type == DOCX:
         return None if head.startswith(ZIP_SIGNATURE) else "it is not a Word document"
-    if content_type.startswith("text/"):
+    if is_text_type(content_type):
         if head.lstrip().startswith(b"%PDF-"):
             return "it is a PDF, not text"
         if head.startswith(ZIP_SIGNATURE):

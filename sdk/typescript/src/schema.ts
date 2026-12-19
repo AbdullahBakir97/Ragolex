@@ -3740,6 +3740,30 @@ export interface components {
              *     ]
              */
             tags?: string[];
+            /**
+             * Include
+             * @description GitHub only: the files to keep, by glob pattern from the repository's root ("*.py" in any folder, "tools/**\/*.py", "data/*.json"), of any readable type: documents, source code, data (JSON, CSV, YAML, TOML) and scripts (PowerShell, shell). Empty keeps the repository's documents.
+             * @example [
+             *       "**\/*.md",
+             *       "**\/*.py",
+             *       "data/**\/*.json"
+             *     ]
+             */
+            include?: string[];
+            /**
+             * Exclude
+             * @description GitHub only: files to leave out, by glob pattern, whatever include says. They are never fetched, so confidential folders never reach the server: "confidential/**".
+             * @example [
+             *       "confidential/**",
+             *       "*.secret.json"
+             *     ]
+             */
+            exclude?: string[];
+            /**
+             * Max File Kb
+             * @description GitHub only: leave out files larger than this many kilobytes; empty keeps the server's upload limit (FILE_MAX_SIZE).
+             */
+            max_file_kb?: number | null;
         };
         /** SourceResponse */
         SourceResponse: {
@@ -3788,6 +3812,21 @@ export interface components {
              * @description Given to the pages it stores.
              */
             tags: string[];
+            /**
+             * Include
+             * @description A repository's files kept, by glob pattern.
+             */
+            include?: string[];
+            /**
+             * Exclude
+             * @description A repository's files left out, by glob pattern.
+             */
+            exclude?: string[];
+            /**
+             * Max File Kb
+             * @description The largest file kept, in KB.
+             */
+            max_file_kb?: number | null;
             /**
              * Created At
              * Format: date-time

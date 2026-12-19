@@ -6,6 +6,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -14,8 +15,9 @@ from ragolex.core.errors import AppError, CrawlFailed, FileNotFound
 from ragolex.core.log_context import log_context
 from ragolex.core.metrics import SOURCE_PAGES, SOURCE_SYNCS
 from ragolex.domain.chunking import DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP_SIZE
-from ragolex.domain.crawler import Crawler, UnreachablePage
+from ragolex.domain.crawler import Crawler, CrawlOptions, UnreachablePage
 from ragolex.domain.file_metadata import MetadataError, clean_metadata
+from ragolex.domain.file_types import CONTENT_TYPES
 from ragolex.domain.malware_scanner import MalwareScanner
 from ragolex.domain.models import Limits, Source, SourcePage
 from ragolex.domain.oauth import OAuthProvider
@@ -42,7 +44,11 @@ def page_file_name(url: str, content_type: str) -> str:
     """
     parts = urlsplit(url)
     stem = re.sub(r"[^\w.-]+", "_", f"{parts.hostname}{parts.path}").strip("_.")[:80]
-    extension = EXTENSIONS.get(content_type, ".html")
+    # A file whose own extension is read as its type keeps it, e.g. a
+    # repository's build.py or config.yaml.
+    own = PurePosixPath(parts.path).suffix.lower()
+    extension = own if own and CONTENT_TYPES.get(own) == content_type else \
+        EXTENSIONS.get(content_type, ".html")
     return stem if stem.endswith(extension) else stem + extension
 
 
@@ -160,7 +166,10 @@ class SourceSyncer:
                 if source.connection_id is not None:
                     token = await ConnectionService(uow, self.oauth_providers).access_token(
                         source.connection_id, source.kind)
-                async for item in crawler.crawl(source.url, source.max_pages, token):
+                options = CrawlOptions(include=source.include, exclude=source.exclude,
+                                       max_file_bytes=source.max_file_kb * 1024
+                                       if source.max_file_kb else None)
+                async for item in crawler.crawl(source.url, source.max_pages, token, options):
                     seen.add(item.url)
                     if not isinstance(item, UnreachablePage):
                         await self._keep(uow, source, item.url, item.content_type, item.body,
