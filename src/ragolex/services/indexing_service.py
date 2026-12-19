@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from ragolex.core.errors import FileNotFound, ProjectNotFound
 from ragolex.domain.embedder import Embedder, embedding_version
+from ragolex.domain.models import UnembeddedChunk
 from ragolex.domain.repositories import UnitOfWork
 
 
@@ -33,7 +34,8 @@ class IndexingService:
         ``stale_too``: then embeddings made with another model, vector length
         or document prefix (see ``embedding_version``) are made again too.
         ``on_batch`` hears how many chunks were embedded so far, after each
-        batch. Each chunk is embedded with the embedder's document prefix.
+        batch. Each chunk is embedded with the embedder's document prefix,
+        and with its context (such as its heading path) when it has one.
         """
         project = await self.uow.projects.get_by_name(project_name)
         if project is None:
@@ -51,7 +53,8 @@ class IndexingService:
         while pending := await self.uow.chunks.list_unembedded(
                 project.id, file_id=file_id, limit=self.batch_size,
                 stale_for=version if stale_too else None):
-            vectors = await self.embedder.embed([prefix + chunk.text for chunk in pending])
+            vectors = await self.embedder.embed([prefix + _with_context(chunk)
+                                                 for chunk in pending])
             await self.uow.chunks.set_embeddings(
                 {chunk.id: vector for chunk, vector in zip(pending, vectors, strict=True)},
                 version=version)
@@ -73,3 +76,8 @@ class IndexingService:
             raise ProjectNotFound()
         return await self.uow.chunks.count_unembedded(
             project.id, stale_for=embedding_version(self.embedder))
+
+
+def _with_context(chunk: UnembeddedChunk) -> str:
+    """The text that is embedded: the chunk's context, then its text."""
+    return f"{chunk.context}\n\n{chunk.text}" if chunk.context else chunk.text

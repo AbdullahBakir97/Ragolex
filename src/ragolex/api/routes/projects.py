@@ -25,6 +25,8 @@ from ragolex.api.schemas import (
     ProjectListItem,
     ProjectListResponse,
     ProjectResponse,
+    ProjectSettingsResponse,
+    ProjectSettingsUpdateRequest,
     ProjectUsageResponse,
     TagListResponse,
     TagQuery,
@@ -43,7 +45,8 @@ PaginationDep = Annotated[Pagination, Depends()]
 def _file_response(record: FileRecord) -> FileResponse:
     return FileResponse(file_id=record.key, original_name=record.original_name,
                         content_type=record.content_type, size_bytes=record.size_bytes,
-                        created_at=record.created_at, tags=list(record.tags))
+                        created_at=record.created_at, tags=list(record.tags),
+                        chunking=record.chunking)
 
 
 @router.get("", dependencies=[READ], summary="List projects in name order")
@@ -62,7 +65,26 @@ async def get_project(project_id: ProjectId, service: ProjectServiceDep) -> Proj
     summary = await service.get_summary(project_id)
     return ProjectResponse(name=summary.project.name, created_at=summary.project.created_at,
                            files_count=summary.files_count, chunks_count=summary.chunks_count,
-                           embedded_chunks_count=summary.embedded_chunks_count)
+                           embedded_chunks_count=summary.embedded_chunks_count,
+                           chunking=summary.project.chunking)
+
+
+@router.get("/{project_id}/settings", dependencies=[READ],
+            summary="The project's settings: how its files are cut into chunks",
+            responses=error_responses(ProjectNotFound))
+async def get_settings(project_id: ProjectId, service: ProjectServiceDep) -> ProjectSettingsResponse:
+    project = await service.get_settings(project_id)
+    return ProjectSettingsResponse(chunking=project.chunking)
+
+
+@router.patch("/{project_id}/settings", dependencies=[WRITE],
+              summary="Change the project's settings",
+              description="Only the fields sent change. The project is created if it does not "
+                          "exist yet, so it can be set up before its first upload.")
+async def update_settings(project_id: ProjectId, request: ProjectSettingsUpdateRequest,
+                          service: ProjectServiceDep) -> ProjectSettingsResponse:
+    project = await service.update_settings(project_id, chunking=request.chunking)
+    return ProjectSettingsResponse(chunking=project.chunking)
 
 
 def _assistant(project: Project) -> AssistantResponse:

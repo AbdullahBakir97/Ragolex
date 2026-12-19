@@ -40,6 +40,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import aliased
 
+from ragolex.domain.chunking import ChunkingMode
 from ragolex.domain.models import (
     DEFAULT_TENANT,
     AnswerRecord,
@@ -174,14 +175,16 @@ def _affected(result: Result[Any]) -> int:
 def _project(row: ProjectRow) -> Project:
     return Project(id=row.id, name=row.name, created_at=row.created_at,
                    tenant_id=row.tenant_id, storage_name=row.storage_name,
-                   assistant_name=row.assistant_name, instructions=row.instructions)
+                   assistant_name=row.assistant_name, instructions=row.instructions,
+                   chunking=cast(ChunkingMode, row.chunking))
 
 
 def _file(row: FileRow) -> FileRecord:
     return FileRecord(id=row.id, project_id=row.project_id, key=row.key,
                       original_name=row.original_name, content_type=row.content_type,
                       size_bytes=row.size_bytes, created_at=row.created_at,
-                      content_sha256=row.content_sha256, tags=tuple(row.tags))
+                      content_sha256=row.content_sha256, tags=tuple(row.tags),
+                      chunking=cast(ChunkingMode | None, row.chunking))
 
 
 def _chunk(row: ChunkRow) -> Chunk:
@@ -256,6 +259,14 @@ class SqlProjectRepository:
             update(ProjectRow).where(ProjectRow.id == project_id, *self._mine())
             .values(assistant_name=assistant_name, instructions=instructions)
             .returning(ProjectRow))
+        if row is None:
+            raise LookupError(f"No project {project_id}")
+        return _project(row)
+
+    async def set_chunking(self, project_id: int, chunking: ChunkingMode) -> Project:
+        row = await self.session.scalar(
+            update(ProjectRow).where(ProjectRow.id == project_id, *self._mine())
+            .values(chunking=chunking).returning(ProjectRow))
         if row is None:
             raise LookupError(f"No project {project_id}")
         return _project(row)
@@ -776,13 +787,13 @@ class SqlFileRepository:
     async def add(self, *, project_id: int, key: str, original_name: str,
                   content_type: str, size_bytes: int,
                   content_sha256: str | None = None,
-                  tags: Sequence[str] = ()) -> FileRecord | None:
+                  tags: Sequence[str] = (), chunking: ChunkingMode | None = None) -> FileRecord | None:
         # Two uploads of the same content at once: one is recorded, the other gets None.
         row = await self.session.scalar(
             pg_insert(FileRow)
             .values(project_id=project_id, key=key, original_name=original_name,
                     content_type=content_type, size_bytes=size_bytes,
-                    content_sha256=content_sha256, tags=list(tags))
+                    content_sha256=content_sha256, tags=list(tags), chunking=chunking)
             .on_conflict_do_nothing(index_elements=["project_id", "content_sha256"],
                                     index_where=FileRow.content_sha256.is_not(None))
             .returning(FileRow))
@@ -810,6 +821,13 @@ class SqlFileRepository:
         row = await self.session.scalar(
             update(FileRow).where(FileRow.project_id == project_id, FileRow.key == key)
             .values(tags=list(tags)).returning(FileRow))
+        return _file(row) if row else None
+
+    async def set_chunking(self, project_id: int, key: str,
+                           chunking: ChunkingMode | None) -> FileRecord | None:
+        row = await self.session.scalar(
+            update(FileRow).where(FileRow.project_id == project_id, FileRow.key == key)
+            .values(chunking=chunking).returning(FileRow))
         return _file(row) if row else None
 
     async def list_for_project(self, project_id: int, *, offset: int, limit: int,
@@ -877,12 +895,13 @@ class SqlChunkRepository:
 
     async def list_unembedded(self, project_id: int, *, file_id: int | None,
                               limit: int, stale_for: str | None = None) -> list[UnembeddedChunk]:
-        query = select(ChunkRow.id, ChunkRow.text).where(
+        query = select(ChunkRow.id, ChunkRow.text,
+                       ChunkRow.meta["context"].astext.label("context")).where(
             ChunkRow.project_id == project_id, _to_embed(stale_for))
         if file_id is not None:
             query = query.where(ChunkRow.file_id == file_id)
         rows = await self.session.execute(query.order_by(ChunkRow.id).limit(limit))
-        return [UnembeddedChunk(id=row.id, text=row.text) for row in rows]
+        return [UnembeddedChunk(id=row.id, text=row.text, context=row.context) for row in rows]
 
     async def count_unembedded(self, project_id: int, *, stale_for: str | None = None) -> int:
         return await _number(self.session,

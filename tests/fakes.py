@@ -105,6 +105,12 @@ class FakeProjects:
         self.by_name[project.name] = updated
         return updated
 
+    async def set_chunking(self, project_id: int, chunking: str) -> Project:
+        project = next(p for p in self.by_name.values() if p.id == project_id)
+        updated = replace(project, chunking=chunking)
+        self.by_name[project.name] = updated
+        return updated
+
 
 class FakeFiles:
 
@@ -114,7 +120,7 @@ class FakeFiles:
         self.fail_with: Exception | None = None
 
     async def add(self, *, project_id, key, original_name, content_type, size_bytes,
-                  content_sha256=None, tags=()) -> FileRecord | None:
+                  content_sha256=None, tags=(), chunking=None) -> FileRecord | None:
         if self.fail_with:
             raise self.fail_with
         if content_sha256 and await self.get_by_content(project_id, content_sha256):
@@ -122,7 +128,7 @@ class FakeFiles:
         record = FileRecord(id=next(self._ids), project_id=project_id, key=key,
                             original_name=original_name, content_type=content_type,
                             size_bytes=size_bytes, created_at=datetime.now(UTC),
-                            content_sha256=content_sha256, tags=tuple(tags))
+                            content_sha256=content_sha256, tags=tuple(tags), chunking=chunking)
         self.records.append(record)
         return record
 
@@ -144,6 +150,14 @@ class FakeFiles:
         if record is None:
             return None
         updated = replace(record, tags=tuple(tags))
+        self.records[self.records.index(record)] = updated
+        return updated
+
+    async def set_chunking(self, project_id: int, key: str, chunking) -> FileRecord | None:
+        record = await self.get_by_key(project_id, key)
+        if record is None:
+            return None
+        updated = replace(record, chunking=chunking)
         self.records[self.records.index(record)] = updated
         return updated
 
@@ -210,7 +224,9 @@ class FakeChunks:
     async def list_unembedded(self, project_id: int, *, file_id: int | None,
                               limit: int, stale_for: str | None = None) -> list[UnembeddedChunk]:
         pending = self._to_embed(project_id, file_id, stale_for)
-        return [UnembeddedChunk(id=row.id, text=row.chunk.text) for row in pending[:limit]]
+        return [UnembeddedChunk(id=row.id, text=row.chunk.text,
+                                context=row.chunk.metadata.get("context"))
+                for row in pending[:limit]]
 
     async def count_unembedded(self, project_id: int, *, stale_for: str | None = None) -> int:
         return len(self._to_embed(project_id, None, stale_for))

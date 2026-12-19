@@ -66,6 +66,8 @@ from .models import (
     ProcessResponse,
     ProjectListResponse,
     ProjectResponse,
+    ProjectSettingsResponse,
+    ProjectSettingsUpdateRequest,
     ProjectUsageResponse,
     ReviewQueueResponse,
     ReviewRequest,
@@ -133,12 +135,13 @@ class Operations:
         file_id: str,
         chunk_size: int | Unset = UNSET,
         overlap_size: int | Unset = UNSET,
+        chunking: Literal['size', 'structure'] | str | None | Unset = UNSET,
     ) -> ProcessResponse:
         """Split an uploaded file into chunks and store them
 
         Processing a file again replaces its previous chunks. Read the chunks with GET /api/v1/projects/{project_id}/files/{file_id}/chunks.
         """
-        return self._request('POST', f'/api/v1/data/process/{_path(project_id)}', query={}, json=_body(ProcessRequest, {'file_id': file_id, 'chunk_size': chunk_size, 'overlap_size': overlap_size}, optional=False), response=ProcessResponse.model_validate)
+        return self._request('POST', f'/api/v1/data/process/{_path(project_id)}', query={}, json=_body(ProcessRequest, {'file_id': file_id, 'chunk_size': chunk_size, 'overlap_size': overlap_size, 'chunking': chunking}, optional=False), response=ProcessResponse.model_validate)
 
     def list_projects(
         self,
@@ -165,6 +168,26 @@ class Operations:
         """Delete a project with all its files, chunks, answers and conversations
         """
         return self._request('DELETE', f'/api/v1/projects/{_path(project_id)}', query={}, json=None, response=_none)
+
+    def get_settings(
+        self,
+        project_id: str,
+    ) -> ProjectSettingsResponse:
+        """The project's settings: how its files are cut into chunks
+        """
+        return self._request('GET', f'/api/v1/projects/{_path(project_id)}/settings', query={}, json=None, response=ProjectSettingsResponse.model_validate)
+
+    def update_settings(
+        self,
+        project_id: str,
+        *,
+        chunking: Literal['size', 'structure'] | str | None | Unset = UNSET,
+    ) -> ProjectSettingsResponse:
+        """Change the project's settings
+
+        Only the fields sent change. The project is created if it does not exist yet, so it can be set up before its first upload.
+        """
+        return self._request('PATCH', f'/api/v1/projects/{_path(project_id)}/settings', query={}, json=_body(ProjectSettingsUpdateRequest, {'chunking': chunking}, optional=False), response=ProjectSettingsResponse.model_validate)
 
     def get_assistant(
         self,
@@ -270,12 +293,13 @@ class Operations:
         file_id: str,
         chunk_size: int | Unset = UNSET,
         overlap_size: int | Unset = UNSET,
+        chunking: Literal['size', 'structure'] | str | None | Unset = UNSET,
     ) -> JobResponse:
         """Process and index a file in the background
 
         The same work as POST /data/process and POST /index, done by a worker. Follow it with GET .../jobs/{job_id}.
         """
-        return self._request('POST', f'/api/v1/projects/{_path(project_id)}/jobs', query={}, json=_body(JobRequest, {'file_id': file_id, 'chunk_size': chunk_size, 'overlap_size': overlap_size}, optional=False), response=JobResponse.model_validate)
+        return self._request('POST', f'/api/v1/projects/{_path(project_id)}/jobs', query={}, json=_body(JobRequest, {'file_id': file_id, 'chunk_size': chunk_size, 'overlap_size': overlap_size, 'chunking': chunking}, optional=False), response=JobResponse.model_validate)
 
     def list_jobs(
         self,
@@ -1265,12 +1289,13 @@ class AsyncOperations:
         file_id: str,
         chunk_size: int | Unset = UNSET,
         overlap_size: int | Unset = UNSET,
+        chunking: Literal['size', 'structure'] | str | None | Unset = UNSET,
     ) -> ProcessResponse:
         """Split an uploaded file into chunks and store them
 
         Processing a file again replaces its previous chunks. Read the chunks with GET /api/v1/projects/{project_id}/files/{file_id}/chunks.
         """
-        return await self._request('POST', f'/api/v1/data/process/{_path(project_id)}', query={}, json=_body(ProcessRequest, {'file_id': file_id, 'chunk_size': chunk_size, 'overlap_size': overlap_size}, optional=False), response=ProcessResponse.model_validate)
+        return await self._request('POST', f'/api/v1/data/process/{_path(project_id)}', query={}, json=_body(ProcessRequest, {'file_id': file_id, 'chunk_size': chunk_size, 'overlap_size': overlap_size, 'chunking': chunking}, optional=False), response=ProcessResponse.model_validate)
 
     async def list_projects(
         self,
@@ -1297,6 +1322,26 @@ class AsyncOperations:
         """Delete a project with all its files, chunks, answers and conversations
         """
         return await self._request('DELETE', f'/api/v1/projects/{_path(project_id)}', query={}, json=None, response=_none)
+
+    async def get_settings(
+        self,
+        project_id: str,
+    ) -> ProjectSettingsResponse:
+        """The project's settings: how its files are cut into chunks
+        """
+        return await self._request('GET', f'/api/v1/projects/{_path(project_id)}/settings', query={}, json=None, response=ProjectSettingsResponse.model_validate)
+
+    async def update_settings(
+        self,
+        project_id: str,
+        *,
+        chunking: Literal['size', 'structure'] | str | None | Unset = UNSET,
+    ) -> ProjectSettingsResponse:
+        """Change the project's settings
+
+        Only the fields sent change. The project is created if it does not exist yet, so it can be set up before its first upload.
+        """
+        return await self._request('PATCH', f'/api/v1/projects/{_path(project_id)}/settings', query={}, json=_body(ProjectSettingsUpdateRequest, {'chunking': chunking}, optional=False), response=ProjectSettingsResponse.model_validate)
 
     async def get_assistant(
         self,
@@ -1402,12 +1447,13 @@ class AsyncOperations:
         file_id: str,
         chunk_size: int | Unset = UNSET,
         overlap_size: int | Unset = UNSET,
+        chunking: Literal['size', 'structure'] | str | None | Unset = UNSET,
     ) -> JobResponse:
         """Process and index a file in the background
 
         The same work as POST /data/process and POST /index, done by a worker. Follow it with GET .../jobs/{job_id}.
         """
-        return await self._request('POST', f'/api/v1/projects/{_path(project_id)}/jobs', query={}, json=_body(JobRequest, {'file_id': file_id, 'chunk_size': chunk_size, 'overlap_size': overlap_size}, optional=False), response=JobResponse.model_validate)
+        return await self._request('POST', f'/api/v1/projects/{_path(project_id)}/jobs', query={}, json=_body(JobRequest, {'file_id': file_id, 'chunk_size': chunk_size, 'overlap_size': overlap_size, 'chunking': chunking}, optional=False), response=JobResponse.model_validate)
 
     async def list_jobs(
         self,

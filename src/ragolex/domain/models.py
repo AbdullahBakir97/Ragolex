@@ -3,6 +3,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Literal
 
+from ragolex.domain.chunking import ChunkingMode
+
 
 @dataclass(frozen=True)
 class Document:
@@ -26,10 +28,15 @@ class Chunk:
 
 @dataclass(frozen=True)
 class UnembeddedChunk:
-    """A stored chunk that has no embedding yet. ``id`` is its database ID."""
+    """A stored chunk that has no embedding yet. ``id`` is its database ID.
+
+    ``context``, when the chunker set one (such as the heading path of a
+    table row), is embedded before the text, but not stored with it.
+    """
 
     id: int
     text: str
+    context: str | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +69,9 @@ class Project:
     # the owner's instructions on tone and style (see prompts/answer.py).
     assistant_name: str | None = None
     instructions: str | None = None
+    # How its files are cut into chunks, unless a file says otherwise
+    # (domain.chunking.CHUNKING_MODES).
+    chunking: ChunkingMode = "size"
 
     @property
     def folder(self) -> str:
@@ -307,6 +317,8 @@ class FileRecord:
     content_sha256: str | None = None
     # Labels grouping files into collections (normalized; see domain.tags).
     tags: tuple[str, ...] = ()
+    # How it is cut into chunks; None follows its project's setting.
+    chunking: ChunkingMode | None = None
 
 
 @dataclass(frozen=True)

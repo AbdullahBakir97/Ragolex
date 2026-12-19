@@ -4,7 +4,9 @@ from fastapi import APIRouter, Form, UploadFile
 
 from ragolex.api.dependencies import WRITE, ProcessingServiceDep, UploadServiceDep
 from ragolex.api.schemas import (
+    CHUNKING_DESCRIPTION,
     TAGS_DESCRIPTION,
+    ChunkingMode,
     ProcessRequest,
     ProcessResponse,
     ProjectId,
@@ -39,6 +41,9 @@ async def upload_data(
     project_id: ProjectId, file: UploadFile, upload_service: UploadServiceDep,
     tags: Annotated[str | None, Form(max_length=1000,
                                      description="Comma-separated. " + TAGS_DESCRIPTION)] = None,
+    chunking: Annotated[ChunkingMode | None, Form(
+        description=CHUNKING_DESCRIPTION + " The new file's own mode; leave it out to follow "
+                    "the project's.")] = None,
 ) -> UploadResponse:
     upload = await upload_service.save(
         project_name=project_id,
@@ -47,6 +52,7 @@ async def upload_data(
         stream=file,
         declared_size=file.size,
         tags=split_tags(tags),
+        chunking=chunking,
     )
     signal = (ResponseSignal.FILE_ALREADY_UPLOADED if upload.duplicate
               else ResponseSignal.FILE_UPLOAD_SUCCESS)
@@ -68,6 +74,7 @@ async def process_data(project_id: ProjectId, request: ProcessRequest,
         file_key=request.file_id,
         chunk_size=request.chunk_size,
         overlap_size=request.overlap_size,
+        chunking=request.chunking,
     )
     return ProcessResponse(
         signal=ResponseSignal.PROCESSING_SUCCESS,
