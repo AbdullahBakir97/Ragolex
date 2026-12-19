@@ -229,6 +229,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/files/{file_id}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a file's text, a part at a time
+         * @description Text files (Markdown, plain text, code, HTML) as they are stored; PDFs and Word documents as the text read from them. Read on from next_offset until it is null. Needs no embedding model.
+         */
+        get: operations["read_file_text"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/find": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Find files or chunks exactly: by metadata, or by a word in their text
+         * @description An exact lookup, unlike search: {"metadata": {"row_key": "U544"}} finds the table row of decision U544, {"text": "O-128"} every passage that names card O-128. Needs no embedding model.
+         */
+        post: operations["find"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/tags": {
         parameters: {
             query?: never;
@@ -1318,7 +1358,7 @@ export interface paths {
         put?: never;
         /**
          * Model Context Protocol server for agents
-         * @description A Model Context Protocol server (Streamable HTTP, without sessions) with the tools list_projects, list_files, search_knowledge and ask. Send one JSON-RPC message per POST, with the same API key as any request; tools need the key's read or ask scope.
+         * @description A Model Context Protocol server (Streamable HTTP, without sessions) with the tools list_projects, list_files, get_file, find, search_knowledge and ask. Send one JSON-RPC message per POST, with the same API key as any request; tools need the key's read or ask scope.
          */
         post: operations["mcp_endpoint"];
         delete?: never;
@@ -2664,6 +2704,78 @@ export interface components {
              */
             tags: string[];
         };
+        /** FileTextResponse */
+        FileTextResponse: {
+            /** File Id */
+            file_id: string;
+            /**
+             * Text
+             * @description The file's text from offset on, at most limit characters.
+             */
+            text: string;
+            /**
+             * Offset
+             * @description Where this text starts, in characters.
+             */
+            offset: number;
+            /**
+             * Total Characters
+             * @description The length of the file's whole text.
+             */
+            total_characters: number;
+            /**
+             * Next Offset
+             * @description The offset to read the rest from; null when this reached the end.
+             */
+            next_offset: number | null;
+        };
+        /**
+         * FindRequest
+         * @description Give metadata, text, or both; what is found has all of them.
+         */
+        FindRequest: {
+            /**
+             * Metadata
+             * @description Values the metadata must have: a file's own (e.g. {"id": "U544"}) or, for chunks, the chunk's too (e.g. {"row_key": "U544"}).
+             * @example {
+             *       "id": "U544"
+             *     }
+             */
+            metadata?: {
+                [key: string]: string | number | boolean;
+            } | null;
+            /**
+             * Text
+             * @description A word or id the chunk's text must contain as a whole word, ignoring case: "U544" does not match "U5440". Not for files.
+             */
+            text?: string | null;
+            /**
+             * Target
+             * @description Find chunks (passages), or whole files by their metadata.
+             * @default chunks
+             * @enum {string}
+             */
+            target?: "chunks" | "files";
+            /**
+             * Limit
+             * @description Most results to return.
+             * @default 20
+             */
+            limit?: number;
+        };
+        /** FindResponse */
+        FindResponse: {
+            /**
+             * Files
+             * @description With target files: the files found.
+             */
+            files: components["schemas"]["FileResponse"][];
+            /**
+             * Chunks
+             * @description With target chunks: the chunks found.
+             */
+            chunks: components["schemas"]["FoundChunkResponse"][];
+        };
         /** FlashcardResponse */
         FlashcardResponse: {
             /** Front */
@@ -2672,6 +2784,19 @@ export interface components {
             back: string;
             /** Sources */
             sources: number[];
+        };
+        /** FoundChunkResponse */
+        FoundChunkResponse: {
+            /** Chunk Index */
+            chunk_index: number;
+            /** Text */
+            text: string;
+            /** Metadata */
+            metadata: {
+                [key: string]: unknown;
+            };
+            /** File Id */
+            file_id: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4756,6 +4881,8 @@ export interface operations {
             query?: {
                 /** @description Only files with this tag. */
                 tag?: string | null;
+                /** @description Only files whose metadata has these values: a JSON object, e.g. {"kind": "decision"}. */
+                metadata?: string | null;
                 /** @description Items to skip. */
                 offset?: number;
                 /** @description Items to return (1-100). */
@@ -4788,7 +4915,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Signal: `tag_invalid` */
+            /** @description Signal: `tag_invalid`, `metadata_invalid` */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4874,6 +5001,99 @@ export interface operations {
                 };
             };
             /** @description Signal: `project_not_found`, `file_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_file_text: {
+        parameters: {
+            query?: {
+                /** @description The first character to return. */
+                offset?: number;
+                /** @description Most characters to return. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Project name: letters, digits, '_' and '-' (1-64 characters). */
+                project_id: string;
+                /** @description The file_id returned by the upload endpoint. */
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileTextResponse"];
+                };
+            };
+            /** @description Signal: `project_not_found`, `file_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Signal: `processing_failed` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    find: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name: letters, digits, '_' and '-' (1-64 characters). */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindResponse"];
+                };
+            };
+            /** @description Signal: `project_not_found` */
             404: {
                 headers: {
                     [name: string]: unknown;

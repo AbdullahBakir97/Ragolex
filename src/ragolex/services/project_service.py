@@ -51,13 +51,16 @@ class ProjectService:
         )
 
     async def list_files(self, project_name: str, offset: int, limit: int,
-                         tag: str | None = None) -> Page[FileRecord]:
-        """Files in upload order; ``tag`` keeps those that have it."""
+                         tag: str | None = None,
+                         metadata: Mapping[str, Any] | None = None) -> Page[FileRecord]:
+        """Files in upload order; ``tag`` keeps those that have it, ``metadata``
+        those whose metadata has all its values."""
         project = await self._project(project_name)
         return Page(
             items=await self.uow.files.list_for_project(project.id, offset=offset, limit=limit,
-                                                        tag=tag),
-            total=await self.uow.files.count_for_project(project.id, tag=tag),
+                                                        tag=tag, metadata=metadata),
+            total=await self.uow.files.count_for_project(project.id, tag=tag,
+                                                         metadata=metadata),
             offset=offset, limit=limit,
         )
 

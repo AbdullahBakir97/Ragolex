@@ -47,6 +47,7 @@ from ragolex.services.domain_service import DomainService
 from ragolex.services.indexing_service import IndexingService
 from ragolex.services.job_service import JobService
 from ragolex.services.limit_service import LimitService, rate_headers
+from ragolex.services.lookup_service import LookupService
 from ragolex.services.member_service import MemberService
 from ragolex.services.processing_service import ProcessingService
 from ragolex.services.project_service import ProjectService
@@ -255,6 +256,14 @@ def get_processing_service(storage: FileStorageDep, loaders: LoaderRegistryDep,
 
 
 ProcessingServiceDep = Annotated[ProcessingService, Depends(get_processing_service)]
+
+
+def get_lookup_service(storage: FileStorageDep, loaders: LoaderRegistryDep,
+                       uow: UnitOfWorkDep) -> LookupService:
+    return LookupService(uow=uow, storage=storage, loaders=loaders)
+
+
+LookupServiceDep = Annotated[LookupService, Depends(get_lookup_service)]
 
 
 def get_project_service(uow: UnitOfWorkDep) -> ProjectService:
