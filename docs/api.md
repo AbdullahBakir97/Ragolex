@@ -440,6 +440,7 @@ A `model` of `null` counts the questions that matched no source, for which no mo
 | `GET` | `/api/v1/projects/{project_id}/usage` | Token usage and cost of the project's answers |
 | `GET` | `/api/v1/projects/{project_id}/assistant` | The project's assistant: its name and instructions |
 | `PATCH` | `/api/v1/projects/{project_id}/assistant` | Change the assistant's name and instructions (`admin`) |
+| `GET`, `PATCH` | `/api/v1/projects/{project_id}/settings` | How the project's files are cut into chunks ([Chunking by structure](#chunking-by-structure)); `PATCH` needs `write`, and creates the project if needed |
 | `GET` | `/api/v1/projects/{project_id}/files` | List a project's files (paged; `?tag=` filters) |
 | `PUT` | `/api/v1/projects/{project_id}/files/{file_id}/tags` | Replace a file's tags (`write`) |
 | `GET` | `/api/v1/projects/{project_id}/tags` | The project's tags, with how many files have each |
@@ -465,7 +466,7 @@ curl -F "file=@notes.txt;type=text/plain" http://localhost:8000/api/v1/data/uplo
 curl -F "file=@handbook.pdf" -F "tags=handbook, hr" http://localhost:8000/api/v1/data/upload/demo1
 ```
 
-The optional `tags` field gives the file [tags](#tags-and-collections), comma-separated. A file the project already has gains the tags it did not have.
+The optional `tags` field gives the file [tags](#tags-and-collections), comma-separated. A file the project already has gains the tags it did not have. The optional `chunking` field, `size` or `structure`, is the new file's own [chunking mode](#chunking-by-structure); without it the file follows its project's.
 
 ```json
 {"signal": "file_uploaded_successfully", "file_id": "a16q20nzrtvj_notes.txt"}
@@ -505,6 +506,7 @@ The chunks are stored in the database. Processing a file again (for example with
 | `file_id` | required | ID returned by the upload endpoint |
 | `chunk_size` | `1000` | 1–100000 characters |
 | `overlap_size` | `200` | 0 or more, smaller than `chunk_size` |
+| `chunking` | the file's mode, else the project's | `size` or `structure` ([Chunking by structure](#chunking-by-structure)); sets the file's own mode, kept when it is processed again |
 
 Supported files, chosen by extension:
 
@@ -518,6 +520,32 @@ Supported files, chosen by extension:
 | Source code: `.py`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`, `.go`, `.java`, `.kt`, `.kts`, `.cs`, `.c`, `.h`, `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx`, `.rs`, `.php`, `.swift` | One document per definition; see [Source code](#source-code) | `section` (the definition's name), `language` |
 
 A section starts at a heading (in Word, a paragraph in a heading style) and its text starts with that heading. `section` is the path of headings above it, such as `"Setup > Install"`, so chunks never mix two sections and citations can say where they come from. Scanned PDFs are read with OCR when `OCR_ENGINE` is set ([Reading scanned PDFs](configuration.md#reading-scanned-pdfs)): their pages' chunks have `"ocr": true` in their metadata. The older `.doc` format is not read.
+
+### Chunking by structure
+
+Cutting by size fills each chunk up to `chunk_size`, which suits prose. A Markdown file made of many short records, such as a decision log of hundreds of table rows or a list of facts, then comes out as chunks holding the end of one record and the start of the next: a question about one record finds a chunk about three. The `structure` mode cuts Markdown into whole records instead:
+
+- It cuts at headings, like the size mode.
+- **Every table row is a chunk of its own**, with the table's header row and separator line before it, so it still says what its columns are. The row's first cell (without `**` or backticks) is its `row_key`, e.g. `U544`.
+- **Every top-level list item is a chunk of its own**, with its nested items and continuation lines.
+- A fenced code block stays whole; paragraphs are joined up to `chunk_size`, never across a record.
+- No record is cut in two, unless it is longer than four times `chunk_size`: it is then cut like text, and its chunks are numbered `part` `"1"`, `"2"`, ...
+
+Each chunk's metadata says what it is (`record`: `table_row`, `list_item`, `code` or `text`) and where (`section`, the heading path, and `context`, the same path). The **contextual header** `context` is put before the chunk's text when it is embedded, so a row is found by its section's words too, but it is not stored in the text, and full-text search does not see it. Other file types are cut by size in either mode.
+
+The mode is set per project, and per file to override it:
+
+```bash
+# Every file of the project processed from now on (creates the project if needed):
+curl -X PATCH http://localhost:8000/api/v1/projects/game/settings \
+  -H "Content-Type: application/json" -d '{"chunking": "structure"}'
+# One file, at upload or when processing it:
+curl -F "file=@decisions.md" -F "chunking=structure" http://localhost:8000/api/v1/data/upload/game
+curl -X POST http://localhost:8000/api/v1/data/process/game -H "Content-Type: application/json" \
+  -d '{"file_id": "a16q20nzrtvj_decisions.md", "chunking": "size"}'
+```
+
+Changing a mode does not cut existing files again: process them again, then index. Project details and file listings show the mode (`chunking`; null for a file that follows its project).
 
 ### Source code
 

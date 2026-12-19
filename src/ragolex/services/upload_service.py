@@ -18,6 +18,7 @@ from ragolex.core.errors import (
     UploadFailed,
 )
 from ragolex.core.metrics import UPLOADS
+from ragolex.domain.chunking import ChunkingMode
 from ragolex.domain.file_types import HEAD_BYTES, content_mismatch, content_type_for
 from ragolex.domain.malware_scanner import MalwareScanner
 from ragolex.domain.repositories import UnitOfWork
@@ -62,7 +63,8 @@ class UploadService:
 
     async def save(self, project_name: str, filename: str, content_type: str | None,
                    stream: AsyncReadable, declared_size: int | None = None,
-                   stored_as: str | None = None, tags: Sequence[str] = ()) -> Upload:
+                   stored_as: str | None = None, tags: Sequence[str] = (),
+                   chunking: ChunkingMode | None = None) -> Upload:
         """Validate, store and record an upload.
 
         The project is created on its first upload. The size limit is
@@ -79,6 +81,7 @@ class UploadService:
         id, whose extension picks its reader) when ``filename``, the name
         shown, cannot, e.g. a web page's URL. ``tags`` (already normalized)
         are given to the file; a duplicate gains those it did not have.
+        ``chunking`` is a new file's own chunking mode (None: its project's).
         """
         content_type = content_type_for(filename, content_type)
         if content_type not in self.allowed_types:
@@ -101,7 +104,7 @@ class UploadService:
             record = existing is None and await self.uow.files.add(
                 project_id=project.id, key=file_id, original_name=filename,
                 content_type=content_type, size_bytes=size, content_sha256=digest,
-                tags=tags)
+                tags=tags, chunking=chunking)
             if record:
                 await emit(self.uow, project, "file.uploaded", {
                     "file_id": record.key, "original_name": record.original_name,

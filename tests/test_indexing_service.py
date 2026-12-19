@@ -145,3 +145,18 @@ async def test_embeddings_without_a_recorded_version_are_stale(uow):
 async def test_counting_stale_chunks_of_an_unknown_project(uow):
     with pytest.raises(ProjectNotFound):
         await IndexingService(uow, FakeEmbedder(), batch_size=1).count_stale("nope")
+
+
+async def test_a_chunks_context_is_embedded_before_its_text_but_not_stored(uow):
+    project = await uow.projects.get_or_create("p1")
+    record = await uow.files.add(project_id=project.id, key="log.md", original_name="log.md",
+                                 content_type="text/markdown", size_bytes=0)
+    await uow.chunks.replace_for_file(record, [
+        Chunk(0, "| U1 | row |", {"context": "Decisions > 2026"}), Chunk(1, "plain")])
+    embedder = FakeEmbedder(document_prefix="search_document: ")
+
+    await IndexingService(uow, embedder, batch_size=10).index("p1")
+
+    assert embedder.calls == [["search_document: Decisions > 2026\n\n| U1 | row |",
+                               "search_document: plain"]]
+    assert [row.chunk.text for row in uow.chunks.rows] == ["| U1 | row |", "plain"]

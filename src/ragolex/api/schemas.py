@@ -22,7 +22,11 @@ from ragolex.connectors.github import parse_repository
 from ragolex.connectors.google_drive import folder_id
 from ragolex.connectors.notion import is_notion_url
 from ragolex.core.errors import AppError
-from ragolex.domain.chunking import DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP_SIZE
+from ragolex.domain.chunking import (
+    DEFAULT_CHUNK_SIZE,
+    DEFAULT_OVERLAP_SIZE,
+    ChunkingMode,
+)
 from ragolex.domain.models import ReviewGrade, SearchFilters
 from ragolex.domain.signals import ResponseSignal
 from ragolex.domain.tags import MAX_TAGS_PER_FILE, normalize_tags
@@ -104,12 +108,23 @@ class UploadResponse(BaseModel):
     file_id: str = Field(examples=[FILE_ID_EXAMPLE])
 
 
+CHUNKING_DESCRIPTION = (
+    "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown "
+    "at its headings and into whole records: every table row a chunk of its own (with the "
+    "table's header row), every list item whole, never a record cut in two; each chunk's "
+    "heading path is embedded with it. Other file types are cut by size in either mode.")
+
+
 class ProcessRequest(BaseModel):
     file_id: FileId
     chunk_size: int = Field(default=DEFAULT_CHUNK_SIZE, gt=0, le=100_000,
                             description="Maximum chunk length in characters, overlap included.")
     overlap_size: int = Field(default=DEFAULT_OVERLAP_SIZE, ge=0,
                               description="Characters of preceding text repeated at the start of each chunk.")
+    chunking: ChunkingMode | None = Field(
+        default=None, description=CHUNKING_DESCRIPTION + " Sets the file's own mode, kept "
+                                  "for later processing; leave it out to keep the file's "
+                                  "mode, or its project's.")
 
     @model_validator(mode="after")
     def check_overlap_smaller_than_chunk(self):
@@ -291,6 +306,19 @@ class ProjectResponse(BaseModel):
     chunks_count: int
     embedded_chunks_count: int = Field(
         description="Chunks that are indexed for search; equals chunks_count when the index is complete.")
+    chunking: ChunkingMode = Field(default="size", description=CHUNKING_DESCRIPTION)
+
+
+class ProjectSettingsResponse(BaseModel):
+    chunking: ChunkingMode = Field(description=CHUNKING_DESCRIPTION)
+
+
+class ProjectSettingsUpdateRequest(BaseModel):
+    """Only the fields sent are changed."""
+
+    chunking: ChunkingMode | None = Field(
+        default=None, description=CHUNKING_DESCRIPTION + " Applies to files processed from "
+                                  "now on; process a file again to cut it the new way.")
 
 
 class ProjectListItem(BaseModel):
@@ -322,6 +350,8 @@ class FileResponse(BaseModel):
     size_bytes: int
     created_at: datetime
     tags: list[str] = Field(description="The file's tags, in the order given.")
+    chunking: ChunkingMode | None = Field(
+        default=None, description="The file's own chunking mode; null follows its project's.")
 
 
 ASSISTANT_NAME_DESCRIPTION = "The name the assistant goes by in its answers; null for none."
