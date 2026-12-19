@@ -40,6 +40,14 @@ class UnembeddedChunk:
 
 
 @dataclass(frozen=True)
+class FileChunk:
+    """A chunk found by an exact lookup, with the file_id of its file."""
+
+    file_key: str
+    chunk: Chunk
+
+
+@dataclass(frozen=True)
 class ScoredChunk:
     """A search hit: a chunk, the file_id of its file and how well it matches.
 
@@ -319,6 +327,8 @@ class FileRecord:
     tags: tuple[str, ...] = ()
     # How it is cut into chunks; None follows its project's setting.
     chunking: ChunkingMode | None = None
+    # What the uploader said it is (domain.file_metadata); its chunks carry it too.
+    metadata: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

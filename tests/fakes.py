@@ -40,6 +40,7 @@ from ragolex.domain.models import (
     EvaluationRun,
     Feedback,
     FeedbackCounts,
+    FileChunk,
     FileRecord,
     Invitation,
     Job,
@@ -118,9 +119,10 @@ class FakeFiles:
         self.records: list[FileRecord] = []
         self._ids = count(1)
         self.fail_with: Exception | None = None
+        self.chunks: FakeChunks | None = None  # set by FakeUnitOfWork
 
     async def add(self, *, project_id, key, original_name, content_type, size_bytes,
-                  content_sha256=None, tags=(), chunking=None) -> FileRecord | None:
+                  content_sha256=None, tags=(), chunking=None, metadata=None) -> FileRecord | None:
         if self.fail_with:
             raise self.fail_with
         if content_sha256 and await self.get_by_content(project_id, content_sha256):
@@ -128,7 +130,8 @@ class FakeFiles:
         record = FileRecord(id=next(self._ids), project_id=project_id, key=key,
                             original_name=original_name, content_type=content_type,
                             size_bytes=size_bytes, created_at=datetime.now(UTC),
-                            content_sha256=content_sha256, tags=tuple(tags), chunking=chunking)
+                            content_sha256=content_sha256, tags=tuple(tags), chunking=chunking,
+                            metadata=dict(metadata or {}))
         self.records.append(record)
         return record
 
@@ -153,6 +156,19 @@ class FakeFiles:
         self.records[self.records.index(record)] = updated
         return updated
 
+    async def set_metadata(self, project_id: int, key: str, metadata) -> FileRecord | None:
+        record = await self.get_by_key(project_id, key)
+        if record is None:
+            return None
+        updated = replace(record, metadata=dict(metadata))
+        self.records[self.records.index(record)] = updated
+        if self.chunks is not None:
+            for row in self.chunks.rows:
+                if row.file.id == record.id:
+                    kept = {k: v for k, v in row.chunk.metadata.items() if k not in record.metadata}
+                    row.chunk = replace(row.chunk, metadata={**metadata, **kept})
+        return updated
+
     async def set_chunking(self, project_id: int, key: str, chunking) -> FileRecord | None:
         record = await self.get_by_key(project_id, key)
         if record is None:
@@ -161,16 +177,18 @@ class FakeFiles:
         self.records[self.records.index(record)] = updated
         return updated
 
-    def _in(self, project_id: int, tag: str | None) -> list[FileRecord]:
+    def _in(self, project_id: int, tag: str | None, metadata=None) -> list[FileRecord]:
         return [r for r in self.records
-                if r.project_id == project_id and (tag is None or tag in r.tags)]
+                if r.project_id == project_id and (tag is None or tag in r.tags)
+                and all(r.metadata.get(k) == v for k, v in (metadata or {}).items())]
 
     async def list_for_project(self, project_id: int, *, offset: int, limit: int,
-                               tag: str | None = None) -> list[FileRecord]:
-        return self._in(project_id, tag)[offset:offset + limit]
+                               tag: str | None = None, metadata=None) -> list[FileRecord]:
+        return self._in(project_id, tag, metadata)[offset:offset + limit]
 
-    async def count_for_project(self, project_id: int, *, tag: str | None = None) -> int:
-        return len(self._in(project_id, tag))
+    async def count_for_project(self, project_id: int, *, tag: str | None = None,
+                                metadata=None) -> int:
+        return len(self._in(project_id, tag, metadata))
 
     async def tag_counts(self, project_id: int) -> list[TagCount]:
         counts = Counter(tag for r in self._in(project_id, None) for tag in r.tags)
@@ -237,6 +255,16 @@ class FakeChunks:
             if row.id in embeddings:
                 row.embedding = list(embeddings[row.id])
                 row.embedded_with = version
+
+    async def find(self, project_id: int, *, metadata=None, token=None,
+                   limit: int) -> list[FileChunk]:
+        pattern = token and re.compile(
+            rf"(^|[^\w]){re.escape(token)}($|[^\w])", re.IGNORECASE)
+        found = [FileChunk(file_key=row.file.key, chunk=row.chunk) for row in self.rows
+                 if row.file.project_id == project_id
+                 and all(row.chunk.metadata.get(k) == v for k, v in (metadata or {}).items())
+                 and (not pattern or pattern.search(row.chunk.text))]
+        return found[:limit]
 
     async def count_embedded_for_project(self, project_id: int) -> int:
         return sum(row.file.project_id == project_id and row.embedding is not None
@@ -1407,6 +1435,7 @@ class FakeUnitOfWork:
         self.projects = FakeProjects()
         self.files = FakeFiles()
         self.chunks = FakeChunks()
+        self.files.chunks = self.chunks
         self.answers = FakeAnswers()
         self.conversations = FakeConversations()
         self.jobs = FakeJobs(self.projects, self.files)

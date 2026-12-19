@@ -442,6 +442,9 @@ A `model` of `null` counts the questions that matched no source, for which no mo
 | `PATCH` | `/api/v1/projects/{project_id}/assistant` | Change the assistant's name and instructions (`admin`) |
 | `GET`, `PATCH` | `/api/v1/projects/{project_id}/settings` | How the project's files are cut into chunks ([Chunking by structure](#chunking-by-structure)); `PATCH` needs `write`, and creates the project if needed |
 | `GET` | `/api/v1/projects/{project_id}/files` | List a project's files (paged; `?tag=` filters) |
+| `GET` | `/api/v1/projects/{project_id}/files/{file_id}/text` | Read a file's text, a part at a time ([Exact lookups](#exact-lookups)) |
+| `POST` | `/api/v1/projects/{project_id}/find` | Find files or chunks exactly, by metadata or a whole word ([Exact lookups](#exact-lookups)) |
+| `PUT` | `/api/v1/projects/{project_id}/files/{file_id}/metadata` | Replace a file's [metadata](#file-metadata), on its chunks too (`write`) |
 | `PUT` | `/api/v1/projects/{project_id}/files/{file_id}/tags` | Replace a file's tags (`write`) |
 | `GET` | `/api/v1/projects/{project_id}/tags` | The project's tags, with how many files have each |
 | `DELETE` | `/api/v1/projects/{project_id}` | Delete a project with all its files, chunks, answers and conversations |
@@ -466,7 +469,7 @@ curl -F "file=@notes.txt;type=text/plain" http://localhost:8000/api/v1/data/uplo
 curl -F "file=@handbook.pdf" -F "tags=handbook, hr" http://localhost:8000/api/v1/data/upload/demo1
 ```
 
-The optional `tags` field gives the file [tags](#tags-and-collections), comma-separated. A file the project already has gains the tags it did not have. The optional `chunking` field, `size` or `structure`, is the new file's own [chunking mode](#chunking-by-structure); without it the file follows its project's.
+The optional `tags` field gives the file [tags](#tags-and-collections), comma-separated. A file the project already has gains the tags it did not have. The optional `chunking` field, `size` or `structure`, is the new file's own [chunking mode](#chunking-by-structure); without it the file follows its project's. The optional `metadata` field, a JSON object, says what the file is ([File metadata](#file-metadata)).
 
 ```json
 {"signal": "file_uploaded_successfully", "file_id": "a16q20nzrtvj_notes.txt"}
@@ -610,6 +613,61 @@ curl http://localhost:8000/api/v1/projects/demo1/tags
 ```
 
 `PUT .../tags` replaces the file's tags (`[]` removes them) and returns the file, with its `tags`; every file listed carries its `tags`. Tags are given at upload too, and a [source](#sources-websites-feeds-github-notion-and-google-drive) gives its own to the pages it stores. Limit a search or an answer to files with any of some tags with the `tags` [filter](#filters); a [chat widget](#chat-widget) with tags answers its visitors only from those files. An invalid tag in a body is a validation error (`422`); in `?tag=` or an upload's `tags`, it is `422` `{"signal": "tag_invalid"}`.
+
+## File metadata
+
+A file can say what it is: its own id, kind, status, date, owner, lane, anything that a search should be able to filter on or an agent should see. Metadata is a flat JSON object of text, numbers, `true`, `false` or `null`, with at most 32 keys (letters, digits, `_`, `-` and `.`, starting with a letter) and 8 KB in all.
+
+```bash
+curl -F "file=@u544.md" -F 'metadata={"id": "U544", "kind": "decision", "status": "active", "date": "2026-11-02"}' \
+  http://localhost:8000/api/v1/data/upload/game
+curl -X PUT http://localhost:8000/api/v1/projects/game/files/a16q20nzrtvj_u544.md/metadata \
+  -H "Content-Type: application/json" -d '{"metadata": {"id": "U544", "status": "superseded"}}'
+ragolex upload game docs/decisions/*.md --metadata '{"kind": "decision"}' --tags decisions
+```
+
+The file's chunks carry its metadata too, beside what Ragolex sets on them (`source`, `section`, `page`, `title`, `language`, `ocr`, and with [structure chunking](#chunking-by-structure) `record`, `row_key`, `context`, `part`); those keys are reserved and refused in a file's metadata, so neither hides the other. The `metadata` [filter](#filters) matches both, so `{"kind": "decision"}` keeps a project's decisions and `{"row_key": "U544"}` the table row of U544.
+
+- At upload, `metadata` is the new file's; for content the project already has, it replaces that file's metadata. An unacceptable object is `422` `{"signal": "metadata_invalid"}`, and nothing is stored.
+- `PUT .../metadata` replaces it (`{}` removes it) and updates the chunks at once, without processing the file again.
+- [GitHub sources](#feeds-and-github-repositories) give each file its `repository` and `path`, and a Markdown file the plain `key: value` lines of its front matter.
+- `ragolex upload <project> <files...>` uploads local files with `--metadata`, `--tags` and `--chunking`, and queues a job per new file for the workers.
+- File listings show each file's `metadata`.
+
+## Exact lookups
+
+Search finds what is close in meaning. When the id or the exact term is known ("decision U544", "card O-128"), these lookups find it exactly, from the database and the stored files only: they need no embedding model, and never miss an exact match.
+
+**A file's text**, a part at a time: text files (Markdown, plain text, code, HTML) as they are stored, PDFs and Word documents as the text read from them. Read on from `next_offset` until it is `null`; `limit` is at most 100,000 characters (20,000 by default).
+
+```bash
+curl "http://localhost:8000/api/v1/projects/game/files/a16q20nzrtvj_decisions.md/text?offset=0&limit=20000"
+```
+
+```json
+{"file_id": "a16q20nzrtvj_decisions.md", "text": "# Decisions\n\n| Id | ...", "offset": 0,
+ "total_characters": 48211, "next_offset": 20000}
+```
+
+**Find** chunks (or files) by [metadata](#file-metadata) values, by a word or id their text contains, or both:
+
+```bash
+curl -X POST http://localhost:8000/api/v1/projects/game/find -H "Content-Type: application/json" \
+  -d '{"metadata": {"row_key": "U544"}}'                       # the table row of U544
+curl -X POST http://localhost:8000/api/v1/projects/game/find -H "Content-Type: application/json" \
+  -d '{"text": "O-128"}'                                        # every passage naming O-128
+curl -X POST http://localhost:8000/api/v1/projects/game/find -H "Content-Type: application/json" \
+  -d '{"metadata": {"kind": "card"}, "target": "files"}'        # files by their metadata
+```
+
+| Field | Default | Rules |
+|---|---|---|
+| `metadata` | | Up to 10 values the metadata must have: the file's own, and for chunks the chunk's too (`row_key`, `section`, `page`...) |
+| `text` | | 1–200 characters the chunk's text must contain as a whole word, ignoring case: `U544` matches "decision U544:" and "(U544)", not "U5440". Not with `target: files` |
+| `target` | `chunks` | `chunks` (passages, in file and chunk order) or `files` |
+| `limit` | `20` | 1–100 |
+
+At least one of `metadata` and `text` is needed. The response has `chunks` (each with its `file_id`, `chunk_index`, `text` and `metadata`) or `files`. File listings filter by metadata too: `GET .../files?metadata={"kind":"decision"}`.
 
 ## Delete files and projects
 
@@ -807,11 +865,22 @@ Webhooks reach only public addresses: an address on this server's network (`loca
 | Tool | Scope | Does |
 |---|---|---|
 | `list_projects` | `read` | Lists the tenant's projects, with files and indexed chunks |
-| `list_files` | `read` | Lists a project's files, with their tags |
+| `list_files` | `read` | Lists a project's files, with their tags and [metadata](#file-metadata); `metadata` keeps those that have its values |
+| `get_file` | `read` | A file's full text by its id, a part at a time (`offset`, `max_chars`); says where to read on ([Exact lookups](#exact-lookups)) |
+| `find` | `read` | Passages, or files (`target: "files"`), found exactly by `metadata` values and/or a whole word or id in their `text`; no embedding model needed |
 | `search_knowledge` | `read` | The best matching passages, each with file, page or section, and score |
 | `ask` | `ask` | An answer from the documents with `[n]` citations and its sources; counts against the answer quota |
 
-`search_knowledge` and `ask` take an optional `tags` list, to use only the files with at least one of those [tags](#tags-and-collections). `ask` also takes `research: true` for [research mode](#research-mode), for questions with several parts.
+`search_knowledge` and `ask` take the [filters](#filters) an agent needs to look in the right place, all optional:
+
+| Argument | Keeps |
+|---|---|
+| `tags` | Files with at least one of these [tags](#tags-and-collections) |
+| `file_ids` | These files, by their ids from `list_files` |
+| `metadata` | Passages whose [metadata](#file-metadata) has these values: the file's (`{"kind": "decision", "status": "active"}`) or the chunk's (`{"row_key": "U544"}`, `{"section": "Setup > Install"}`) |
+| `max_per_file` | At most this many passages from one file (1–20) |
+
+`ask` also takes `research: true` for [research mode](#research-mode), for questions with several parts.
 
 `tools/list` shows only the tools the key may use. A tool that fails (an unknown project, no embedding model, the quota reached) answers with `isError: true` and the signal, so the agent can change course; bad arguments are a JSON-RPC error (`-32602`). Requests count against the tenant's rate limit like any other. Requests from a web page on another site (an `Origin` header for another host) are refused.
 
@@ -946,7 +1015,7 @@ curl -X POST http://localhost:8000/api/v1/search/demo1 \
 | `tags` | up to 20 [tags](#tags-and-collections) | Chunks of files with at least one of these tags |
 | `page_from`, `page_to` | 1 or more; `page_from` ≤ `page_to` | Chunks on these pages; chunks without a page (not from a PDF) are left out |
 | `uploaded_after`, `uploaded_before` | ISO 8601 timestamps, after before before | Chunks of files uploaded in that time |
-| `metadata` | up to 10 keys with string, number or boolean values | Chunks whose metadata has these values, e.g. `{"page": 3}` |
+| `metadata` | up to 10 keys with string, number or boolean values | Chunks whose metadata has these values: the chunk's own, e.g. `{"page": 3}`, and its file's [metadata](#file-metadata), e.g. `{"kind": "decision"}` |
 | `max_per_file` | 1–50 | At most this many results per file, so one long document does not fill all of them |
 
 An invalid combination returns `422`.

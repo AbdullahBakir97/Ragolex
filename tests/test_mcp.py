@@ -52,9 +52,9 @@ def test_notifications_get_no_answer_and_ping_answers(client):
 def test_tools_are_listed_with_their_schemas(client):
     tools = rpc(client, "tools/list").json()["result"]["tools"]
 
-    assert [tool["name"] for tool in tools] == ["list_projects", "list_files",
-                                                "search_knowledge", "ask"]
-    search = tools[2]
+    assert [tool["name"] for tool in tools] == ["list_projects", "list_files", "get_file",
+                                                "find", "search_knowledge", "ask"]
+    search = tools[4]
     assert search["inputSchema"]["required"] == ["project", "query"]
     assert search["annotations"]["readOnlyHint"] is True
 
@@ -186,8 +186,9 @@ def test_tools_are_offered_as_function_schemas(client):
     schemas = client.get("/api/v1/tools").json()
 
     assert [s["function"]["name"] for s in schemas] == ["list_projects", "list_files",
+                                                        "get_file", "find",
                                                         "search_knowledge", "ask"]
-    assert schemas[3] == {"type": "function", "function": {
-        "name": "ask", "description": schemas[3]["function"]["description"],
-        "parameters": rpc(client, "tools/list").json()["result"]["tools"][3]["inputSchema"]}}
+    assert schemas[5] == {"type": "function", "function": {
+        "name": "ask", "description": schemas[5]["function"]["description"],
+        "parameters": rpc(client, "tools/list").json()["result"]["tools"][5]["inputSchema"]}}
 

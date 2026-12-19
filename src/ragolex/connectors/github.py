@@ -5,12 +5,14 @@ import re
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import PurePosixPath
+from typing import Any
 from urllib.parse import quote
 
 import httpx2
 
 from ragolex.core.errors import CrawlFailed
 from ragolex.domain.crawler import CrawledPage, UnreachablePage
+from ragolex.domain.file_metadata import front_matter
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +52,8 @@ class GitHubCrawler:
     github.com address, so answers cite it. A ``token`` reads private
     repositories and raises the API's rate limit from 60 requests an hour
     to 5000. Files gone from the repository are removed from the project.
+    Each file's metadata is its ``repository`` and ``path``, and, for
+    Markdown, the plain values of its front matter.
     """
 
     removes_missing = True
@@ -98,7 +102,8 @@ class GitHubCrawler:
                 yield UnreachablePage(page_url)
                 continue
             kept += 1
-            yield CrawledPage(url=page_url, content_type=media_type, body=response.content)
+            yield CrawledPage(url=page_url, content_type=media_type, body=response.content,
+                              metadata=_metadata(path, name, media_type, response.content))
 
     async def _get(self, url: str, name: str) -> dict:
         try:
@@ -117,6 +122,16 @@ class GitHubCrawler:
 
     async def aclose(self) -> None:
         await self._client.aclose()
+
+
+def _metadata(path: str, repository: str, media_type: str, body: bytes) -> dict[str, Any]:
+    """A file's metadata: its repository and path, and a Markdown file's front matter."""
+    metadata: dict[str, Any] = {}
+    if media_type == "text/markdown":
+        metadata.update(front_matter(body.decode("utf-8", errors="replace")))
+    # Where it is wins over what its front matter says.
+    metadata.update(repository=repository, path=path)
+    return metadata
 
 
 def _documents(tree: list[dict], folder: str, max_bytes: int) -> list[tuple[str, str]]:

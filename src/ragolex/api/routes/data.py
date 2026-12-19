@@ -1,10 +1,11 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Form, UploadFile
 
 from ragolex.api.dependencies import WRITE, ProcessingServiceDep, UploadServiceDep
 from ragolex.api.schemas import (
     CHUNKING_DESCRIPTION,
+    METADATA_DESCRIPTION,
     TAGS_DESCRIPTION,
     ChunkingMode,
     ProcessRequest,
@@ -16,6 +17,7 @@ from ragolex.api.schemas import (
 from ragolex.core.errors import (
     FileNotFound,
     FileTooLarge,
+    MetadataInvalid,
     NoTextExtracted,
     OcrFailed,
     ProcessingFailed,
@@ -23,10 +25,20 @@ from ragolex.core.errors import (
     UnsupportedFileType,
     UploadFailed,
 )
+from ragolex.domain.file_metadata import MetadataError, clean_metadata
 from ragolex.domain.signals import ResponseSignal
 from ragolex.services.tag_service import split_tags
 
 router = APIRouter(prefix="/api/v1/data", tags=["data"], dependencies=[WRITE])
+
+
+def _metadata(value: str | None) -> dict[str, Any] | None:
+    if value is None or not value.strip():
+        return None
+    try:
+        return clean_metadata(value)
+    except MetadataError as exc:
+        raise MetadataInvalid(str(exc)) from exc
 
 
 @router.post(
@@ -35,7 +47,8 @@ router = APIRouter(prefix="/api/v1/data", tags=["data"], dependencies=[WRITE])
     description="Content the project already has is not stored again: the response then has "
                 "signal `file_already_uploaded` and the existing file's id, so uploading "
                 "the same files again is safe; a duplicate gains the tags it did not have.",
-    responses=error_responses(UnsupportedFileType, FileTooLarge, TagInvalid, UploadFailed),
+    responses=error_responses(UnsupportedFileType, FileTooLarge, TagInvalid, MetadataInvalid,
+                              UploadFailed),
 )
 async def upload_data(
     project_id: ProjectId, file: UploadFile, upload_service: UploadServiceDep,
@@ -44,6 +57,10 @@ async def upload_data(
     chunking: Annotated[ChunkingMode | None, Form(
         description=CHUNKING_DESCRIPTION + " The new file's own mode; leave it out to follow "
                     "the project's.")] = None,
+    metadata: Annotated[str | None, Form(
+        max_length=16_384, description="A JSON object. " + METADATA_DESCRIPTION + " Given for "
+                                       "content the project has already, it replaces that "
+                                       "file's metadata.")] = None,
 ) -> UploadResponse:
     upload = await upload_service.save(
         project_name=project_id,
@@ -53,6 +70,7 @@ async def upload_data(
         declared_size=file.size,
         tags=split_tags(tags),
         chunking=chunking,
+        metadata=_metadata(metadata),
     )
     signal = (ResponseSignal.FILE_ALREADY_UPLOADED if upload.duplicate
               else ResponseSignal.FILE_UPLOAD_SUCCESS)

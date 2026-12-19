@@ -1,5 +1,6 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from typing import Any, Generic, TypeVar
 
 from ragolex.core.errors import FileNotFound, ProjectNotFound
 from ragolex.domain.chunking import ChunkingMode
@@ -50,13 +51,16 @@ class ProjectService:
         )
 
     async def list_files(self, project_name: str, offset: int, limit: int,
-                         tag: str | None = None) -> Page[FileRecord]:
-        """Files in upload order; ``tag`` keeps those that have it."""
+                         tag: str | None = None,
+                         metadata: Mapping[str, Any] | None = None) -> Page[FileRecord]:
+        """Files in upload order; ``tag`` keeps those that have it, ``metadata``
+        those whose metadata has all its values."""
         project = await self._project(project_name)
         return Page(
             items=await self.uow.files.list_for_project(project.id, offset=offset, limit=limit,
-                                                        tag=tag),
-            total=await self.uow.files.count_for_project(project.id, tag=tag),
+                                                        tag=tag, metadata=metadata),
+            total=await self.uow.files.count_for_project(project.id, tag=tag,
+                                                         metadata=metadata),
             offset=offset, limit=limit,
         )
 
@@ -88,6 +92,16 @@ class ProjectService:
             project = await self.uow.projects.set_chunking(project.id, chunking)
         await self.uow.commit()
         return project
+
+    async def set_file_metadata(self, project_name: str, file_key: str,
+                                metadata: Mapping[str, Any]) -> FileRecord:
+        """Replace a file's metadata (already checked), on its chunks too."""
+        project = await self._project(project_name)
+        record = await self.uow.files.set_metadata(project.id, file_key, metadata)
+        if record is None:
+            raise FileNotFound()
+        await self.uow.commit()
+        return record
 
     async def _project(self, name: str) -> Project:
         project = await self.uow.projects.get_by_name(name)

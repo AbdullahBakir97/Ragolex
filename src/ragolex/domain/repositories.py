@@ -26,6 +26,7 @@ from .models import (
     EvaluationRun,
     Feedback,
     FeedbackCounts,
+    FileChunk,
     FileRecord,
     Invitation,
     Job,
@@ -311,8 +312,14 @@ class FileRepository(Protocol):
     async def add(self, *, project_id: int, key: str, original_name: str,
                   content_type: str, size_bytes: int,
                   content_sha256: str | None = None,
-                  tags: Sequence[str] = (), chunking: ChunkingMode | None = None) -> FileRecord | None:
+                  tags: Sequence[str] = (), chunking: ChunkingMode | None = None,
+                  metadata: Mapping[str, Any] | None = None) -> FileRecord | None:
         """Record a file; None when the project already has a file with this content."""
+        ...
+
+    async def set_metadata(self, project_id: int, key: str,
+                           metadata: Mapping[str, Any]) -> FileRecord | None:
+        """Replace the file's metadata, on its chunks too; None if there is no such file."""
         ...
 
     async def set_chunking(self, project_id: int, key: str,
@@ -334,11 +341,14 @@ class FileRepository(Protocol):
         ...
 
     async def list_for_project(self, project_id: int, *, offset: int, limit: int,
-                               tag: str | None = None) -> list[FileRecord]:
-        """Files in upload order; ``tag`` keeps those that have it."""
+                               tag: str | None = None,
+                               metadata: Mapping[str, Any] | None = None) -> list[FileRecord]:
+        """Files in upload order; ``tag`` keeps those that have it, ``metadata``
+        those whose metadata has all its values."""
         ...
 
-    async def count_for_project(self, project_id: int, *, tag: str | None = None) -> int: ...
+    async def count_for_project(self, project_id: int, *, tag: str | None = None,
+                                metadata: Mapping[str, Any] | None = None) -> int: ...
 
     async def tag_counts(self, project_id: int) -> list[TagCount]:
         """Each tag the project's files have, with how many have it, by name."""
@@ -379,6 +389,13 @@ class ChunkRepository(Protocol):
         ...
 
     async def count_embedded_for_project(self, project_id: int) -> int: ...
+
+    async def find(self, project_id: int, *, metadata: Mapping[str, Any] | None = None,
+                   token: str | None = None, limit: int) -> list[FileChunk]:
+        """The project's chunks whose metadata has all of ``metadata``'s values
+        and whose text has ``token`` as a whole word (ignoring case), in file
+        and chunk order; no embedding is needed."""
+        ...
 
     async def search(self, project_id: int, embedding: Sequence[float], *, top_k: int,
                      min_score: float | None, query: str | None = None,

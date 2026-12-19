@@ -158,13 +158,18 @@
             }
           },
           "422": {
-            "description": "Signal: `tag_invalid`",
+            "description": "Signal: `tag_invalid`, `metadata_invalid`",
             "content": {
               "application/json": {
                 "examples": {
                   "tag_invalid": {
                     "value": {
                       "signal": "tag_invalid"
+                    }
+                  },
+                  "metadata_invalid": {
+                    "value": {
+                      "signal": "metadata_invalid"
                     }
                   }
                 },
@@ -949,6 +954,25 @@
             "description": "Only files with this tag."
           },
           {
+            "name": "metadata",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only files whose metadata has these values: a JSON object, e.g. {\"kind\": \"decision\"}.",
+              "title": "Metadata"
+            },
+            "description": "Only files whose metadata has these values: a JSON object, e.g. {\"kind\": \"decision\"}."
+          },
+          {
             "name": "offset",
             "in": "query",
             "required": false,
@@ -1005,13 +1029,18 @@
             }
           },
           "422": {
-            "description": "Signal: `tag_invalid`",
+            "description": "Signal: `tag_invalid`, `metadata_invalid`",
             "content": {
               "application/json": {
                 "examples": {
                   "tag_invalid": {
                     "value": {
                       "signal": "tag_invalid"
+                    }
+                  },
+                  "metadata_invalid": {
+                    "value": {
+                      "signal": "metadata_invalid"
                     }
                   }
                 },
@@ -1104,6 +1133,318 @@
                   "file_not_found": {
                     "value": {
                       "signal": "file_not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/files/{file_id}/metadata": {
+      "put": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Replace a file's metadata",
+        "description": "Its chunks carry the new metadata at once, so searches filtering on it see the change without processing the file again.",
+        "operationId": "set_file_metadata",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Project name: letters, digits, '_' and '-' (1-64 characters).",
+              "title": "Project Id"
+            },
+            "description": "Project name: letters, digits, '_' and '-' (1-64 characters)."
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[\\w.]+$",
+              "description": "The file_id returned by the upload endpoint.",
+              "title": "File Id"
+            },
+            "description": "The file_id returned by the upload endpoint."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileMetadataRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Signal: `project_not_found`, `file_not_found`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "project_not_found": {
+                    "value": {
+                      "signal": "project_not_found"
+                    }
+                  },
+                  "file_not_found": {
+                    "value": {
+                      "signal": "file_not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/files/{file_id}/text": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Read a file's text, a part at a time",
+        "description": "Text files (Markdown, plain text, code, HTML) as they are stored; PDFs and Word documents as the text read from them. Read on from next_offset until it is null. Needs no embedding model.",
+        "operationId": "read_file_text",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Project name: letters, digits, '_' and '-' (1-64 characters).",
+              "title": "Project Id"
+            },
+            "description": "Project name: letters, digits, '_' and '-' (1-64 characters)."
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^[\\w.]+$",
+              "description": "The file_id returned by the upload endpoint.",
+              "title": "File Id"
+            },
+            "description": "The file_id returned by the upload endpoint."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The first character to return.",
+              "default": 0,
+              "title": "Offset"
+            },
+            "description": "The first character to return."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100000,
+              "minimum": 1,
+              "description": "Most characters to return.",
+              "default": 20000,
+              "title": "Limit"
+            },
+            "description": "Most characters to return."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileTextResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Signal: `project_not_found`, `file_not_found`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "project_not_found": {
+                    "value": {
+                      "signal": "project_not_found"
+                    }
+                  },
+                  "file_not_found": {
+                    "value": {
+                      "signal": "file_not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Signal: `processing_failed`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "processing_failed": {
+                    "value": {
+                      "signal": "processing_failed"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{project_id}/find": {
+      "post": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Find files or chunks exactly: by metadata, or by a word in their text",
+        "description": "An exact lookup, unlike search: {\"metadata\": {\"row_key\": \"U544\"}} finds the table row of decision U544, {\"text\": \"O-128\"} every passage that names card O-128. Needs no embedding model.",
+        "operationId": "find",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Project name: letters, digits, '_' and '-' (1-64 characters).",
+              "title": "Project Id"
+            },
+            "description": "Project name: letters, digits, '_' and '-' (1-64 characters)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Signal: `project_not_found`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "project_not_found": {
+                    "value": {
+                      "signal": "project_not_found"
                     }
                   }
                 },
@@ -7224,7 +7565,7 @@
           "mcp"
         ],
         "summary": "Model Context Protocol server for agents",
-        "description": "A Model Context Protocol server (Streamable HTTP, without sessions) with the tools list_projects, list_files, search_knowledge and ask. Send one JSON-RPC message per POST, with the same API key as any request; tools need the key's read or ask scope.",
+        "description": "A Model Context Protocol server (Streamable HTTP, without sessions) with the tools list_projects, list_files, get_file, find, search_knowledge and ask. Send one JSON-RPC message per POST, with the same API key as any request; tools need the key's read or ask scope.",
         "operationId": "mcp_endpoint",
         "responses": {
           "200": {
@@ -10064,6 +10405,19 @@
             ],
             "title": "Chunking",
             "description": "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. The new file's own mode; leave it out to follow the project's."
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16384
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata",
+            "description": "A JSON object. What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. {\"id\": \"U544\", \"kind\": \"decision\", \"status\": \"active\"}. At most 32 keys (letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks (source, section, page, title, language, ocr, record, row_key, context, part) are refused. Given for content the project has already, it replaces that file's metadata."
           }
         },
         "type": "object",
@@ -11628,6 +11982,29 @@
         ],
         "title": "FileListResponse"
       },
+      "FileMetadataRequest": {
+        "properties": {
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata",
+            "description": "The file's metadata from now on; {} removes it. What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. {\"id\": \"U544\", \"kind\": \"decision\", \"status\": \"active\"}. At most 32 keys (letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks (source, section, page, title, language, ocr, record, row_key, context, part) are refused.",
+            "examples": [
+              {
+                "date": "2026-11-02",
+                "id": "U544",
+                "kind": "decision",
+                "status": "active"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "metadata"
+        ],
+        "title": "FileMetadataRequest"
+      },
       "FileResponse": {
         "properties": {
           "file_id": {
@@ -11674,6 +12051,12 @@
             ],
             "title": "Chunking",
             "description": "The file's own chunking mode; null follows its project's."
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata",
+            "description": "What the file is, as a flat JSON object of text, numbers, true, false or null: e.g. {\"id\": \"U544\", \"kind\": \"decision\", \"status\": \"active\"}. At most 32 keys (letters, digits, _ - and ., starting with a letter), 8 KB in all. Its chunks carry it too, so searches can filter on it (filters.metadata). Keys Ragolex sets on chunks (source, section, page, title, language, ocr, record, row_key, context, part) are refused."
           }
         },
         "type": "object",
@@ -11711,6 +12094,149 @@
         ],
         "title": "FileTagsRequest"
       },
+      "FileTextResponse": {
+        "properties": {
+          "file_id": {
+            "type": "string",
+            "title": "File Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The file's text from offset on, at most limit characters."
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset",
+            "description": "Where this text starts, in characters."
+          },
+          "total_characters": {
+            "type": "integer",
+            "title": "Total Characters",
+            "description": "The length of the file's whole text."
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset",
+            "description": "The offset to read the rest from; null when this reached the end."
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_id",
+          "text",
+          "offset",
+          "total_characters",
+          "next_offset"
+        ],
+        "title": "FileTextResponse"
+      },
+      "FindRequest": {
+        "properties": {
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                },
+                "type": "object",
+                "maxProperties": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metadata",
+            "description": "Values the metadata must have: a file's own (e.g. {\"id\": \"U544\"}) or, for chunks, the chunk's too (e.g. {\"row_key\": \"U544\"}).",
+            "examples": [
+              {
+                "id": "U544"
+              }
+            ]
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text",
+            "description": "A word or id the chunk's text must contain as a whole word, ignoring case: \"U544\" does not match \"U5440\". Not for files."
+          },
+          "target": {
+            "type": "string",
+            "enum": [
+              "chunks",
+              "files"
+            ],
+            "title": "Target",
+            "description": "Find chunks (passages), or whole files by their metadata.",
+            "default": "chunks"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Most results to return.",
+            "default": 20
+          }
+        },
+        "type": "object",
+        "title": "FindRequest",
+        "description": "Give metadata, text, or both; what is found has all of them."
+      },
+      "FindResponse": {
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/FileResponse"
+            },
+            "type": "array",
+            "title": "Files",
+            "description": "With target files: the files found."
+          },
+          "chunks": {
+            "items": {
+              "$ref": "#/components/schemas/FoundChunkResponse"
+            },
+            "type": "array",
+            "title": "Chunks",
+            "description": "With target chunks: the chunks found."
+          }
+        },
+        "type": "object",
+        "required": [
+          "files",
+          "chunks"
+        ],
+        "title": "FindResponse"
+      },
       "FlashcardResponse": {
         "properties": {
           "front": {
@@ -11736,6 +12262,35 @@
           "sources"
         ],
         "title": "FlashcardResponse"
+      },
+      "FoundChunkResponse": {
+        "properties": {
+          "chunk_index": {
+            "type": "integer",
+            "title": "Chunk Index"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          },
+          "file_id": {
+            "type": "string",
+            "title": "File Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunk_index",
+          "text",
+          "metadata",
+          "file_id"
+        ],
+        "title": "FoundChunkResponse"
       },
       "HTTPValidationError": {
         "properties": {
@@ -13076,6 +13631,7 @@
           "widget_not_found",
           "widget_origin_invalid",
           "tag_invalid",
+          "metadata_invalid",
           "origin_not_allowed",
           "api_key_required",
           "api_key_invalid",

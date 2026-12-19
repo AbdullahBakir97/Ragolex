@@ -424,6 +424,9 @@ class FileRow(Base):
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
     # Overrides the project's chunking for this file; NULL follows the project.
     chunking: Mapped[str | None] = mapped_column(String(16))
+    # What the uploader said the file is; copied onto its chunks too.
+    meta: Mapped[dict[str, Any]] = mapped_column(
+        "metadata", JSONB, server_default="{}", default=dict)
     created_at: Mapped[datetime] = _created_at()
 
 
