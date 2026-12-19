@@ -113,6 +113,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/projects/{project_id}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The project's settings: how its files are cut into chunks */
+        get: operations["get_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the project's settings
+         * @description Only the fields sent change. The project is created if it does not exist yet, so it can be set up before its first upload.
+         */
+        patch: operations["update_settings"];
+        trace?: never;
+    };
     "/api/v1/projects/{project_id}/assistant": {
         parameters: {
             query?: never;
@@ -1861,6 +1882,11 @@ export interface components {
              * @description Comma-separated. Tags: letters, digits and hyphens, up to 32 characters each; they are lowercased, with spaces and underscores turned into hyphens.
              */
             tags?: string | null;
+            /**
+             * Chunking
+             * @description How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. The new file's own mode; leave it out to follow the project's.
+             */
+            chunking?: ("size" | "structure") | null;
         };
         /** BotListResponse */
         BotListResponse: {
@@ -2572,6 +2598,11 @@ export interface components {
              * @description The file's tags, in the order given.
              */
             tags: string[];
+            /**
+             * Chunking
+             * @description The file's own chunking mode; null follows its project's.
+             */
+            chunking?: ("size" | "structure") | null;
         };
         /** FileTagsRequest */
         FileTagsRequest: {
@@ -2782,6 +2813,11 @@ export interface components {
              * @default 200
              */
             overlap_size?: number;
+            /**
+             * Chunking
+             * @description How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. Sets the file's own mode, kept for later processing; leave it out to keep the file's mode, or its project's.
+             */
+            chunking?: ("size" | "structure") | null;
         };
         /** JobResponse */
         JobResponse: {
@@ -3012,6 +3048,11 @@ export interface components {
              * @default 200
              */
             overlap_size?: number;
+            /**
+             * Chunking
+             * @description How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. Sets the file's own mode, kept for later processing; leave it out to keep the file's mode, or its project's.
+             */
+            chunking?: ("size" | "structure") | null;
         };
         /** ProcessResponse */
         ProcessResponse: {
@@ -3064,6 +3105,33 @@ export interface components {
              * @description Chunks that are indexed for search; equals chunks_count when the index is complete.
              */
             embedded_chunks_count: number;
+            /**
+             * Chunking
+             * @description How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode.
+             * @default size
+             * @enum {string}
+             */
+            chunking?: "size" | "structure";
+        };
+        /** ProjectSettingsResponse */
+        ProjectSettingsResponse: {
+            /**
+             * Chunking
+             * @description How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode.
+             * @enum {string}
+             */
+            chunking: "size" | "structure";
+        };
+        /**
+         * ProjectSettingsUpdateRequest
+         * @description Only the fields sent are changed.
+         */
+        ProjectSettingsUpdateRequest: {
+            /**
+             * Chunking
+             * @description How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. Applies to files processed from now on; process a file again to cut it the new way.
+             */
+            chunking?: ("size" | "structure") | null;
         };
         /** ProjectShareResponse */
         ProjectShareResponse: {
@@ -4418,6 +4486,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name: letters, digits, '_' and '-' (1-64 characters). */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSettingsResponse"];
+                };
+            };
+            /** @description Signal: `project_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name: letters, digits, '_' and '-' (1-64 characters). */
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectSettingsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectSettingsResponse"];
                 };
             };
             /** @description Validation Error */

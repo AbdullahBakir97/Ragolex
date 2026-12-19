@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from typing import Generic, TypeVar
 
 from ragolex.core.errors import FileNotFound, ProjectNotFound
+from ragolex.domain.chunking import ChunkingMode
 from ragolex.domain.models import Chunk, FileRecord, Project, UsageTotals
 from ragolex.domain.repositories import UnitOfWork
 
@@ -26,7 +27,7 @@ class Page(Generic[T]):
 
 
 class ProjectService:
-    """Read-only queries about projects, their files and their chunks."""
+    """Queries about projects, their files and their chunks, and the projects' settings."""
 
     def __init__(self, uow: UnitOfWork):
         self.uow = uow
@@ -75,6 +76,18 @@ class ProjectService:
         """Token usage and cost of all the project's answers."""
         project = await self._project(project_name)
         return await self.uow.answers.totals_for_project(project.id)
+
+    async def get_settings(self, project_name: str) -> Project:
+        return await self._project(project_name)
+
+    async def update_settings(self, project_name: str, *, chunking: ChunkingMode | None = None) -> Project:
+        """Change the settings given; the project is created if it does not exist yet,
+        so it can be set up before its first upload."""
+        project = await self.uow.projects.get_or_create(project_name)
+        if chunking is not None and chunking != project.chunking:
+            project = await self.uow.projects.set_chunking(project.id, chunking)
+        await self.uow.commit()
+        return project
 
     async def _project(self, name: str) -> Project:
         project = await self.uow.projects.get_by_name(name)

@@ -397,6 +397,8 @@ class ProjectRow(Base):
     storage_name: Mapped[str] = mapped_column(String(100), unique=True)
     assistant_name: Mapped[str | None] = mapped_column(String(60))
     instructions: Mapped[str | None] = mapped_column(Text)
+    # How its files are cut into chunks (domain.chunking.CHUNKING_MODES).
+    chunking: Mapped[str] = mapped_column(String(16), server_default="size")
     created_at: Mapped[datetime] = _created_at()
 
 
@@ -420,6 +422,8 @@ class FileRow(Base):
     # Hex SHA-256 of the content; NULL for files uploaded before it was kept.
     content_sha256: Mapped[str | None] = mapped_column(String(64))
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    # Overrides the project's chunking for this file; NULL follows the project.
+    chunking: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = _created_at()
 
 

@@ -104,3 +104,51 @@ async def test_blank_documents_raise_no_text(storage, uow):
 
     with pytest.raises(NoTextExtracted):
         await make_service(storage, uow, loader).process("p1", record.key, 100, 0)
+
+
+MARKDOWN = "# Log\n\n| Id | Decision |\n|---|---|\n| U1 | Use tables |\n| U2 | Keep rows whole |\n"
+
+
+async def structured(storage, uow, project_mode=None, file_mode=None, name="log.md",
+                     chunking=None):
+    from ragolex.loaders.markdown_loader import MarkdownLoader
+    from ragolex.loaders.text_loader import TextLoader
+
+    record, path = await uploaded(storage, uow, name=name)
+    path.write_text(MARKDOWN)
+    if project_mode:
+        await uow.projects.set_chunking(record.project_id, project_mode)
+    if file_mode:
+        await uow.files.set_chunking(record.project_id, record.key, file_mode)
+    service = ProcessingService(storage=storage, uow=uow, loaders=LoaderRegistry(
+        {".md": MarkdownLoader(), ".txt": TextLoader()}))
+    await service.process("p1", record.key, 1000, 0, chunking=chunking)
+    return [c.text for c in await uow.chunks.list_for_file(record.id, offset=0, limit=10)]
+
+
+async def test_markdown_is_cut_by_size_unless_its_project_says_structure(storage, uow):
+    assert len(await structured(storage, uow)) == 1
+
+
+async def test_the_projects_structure_mode_keeps_table_rows_apart(storage, uow):
+    texts = await structured(storage, uow, project_mode="structure")
+
+    assert texts == ["| Id | Decision |\n|---|---|\n| U1 | Use tables |",
+                     "| Id | Decision |\n|---|---|\n| U2 | Keep rows whole |"]
+
+
+async def test_a_files_own_mode_overrides_its_projects(storage, uow):
+    assert len(await structured(storage, uow, project_mode="structure", file_mode="size")) == 1
+    assert len(await structured(storage, uow, file_mode="structure", name="b.md")) == 2
+
+
+async def test_processing_with_a_mode_keeps_it_for_the_file(storage, uow):
+    texts = await structured(storage, uow, chunking="structure")
+
+    assert len(texts) == 2
+    [record] = uow.files.records
+    assert record.chunking == "structure"
+
+
+async def test_other_file_types_are_cut_by_size_in_structure_mode(storage, uow):
+    assert len(await structured(storage, uow, project_mode="structure", name="log.txt")) == 1

@@ -112,6 +112,7 @@ class AuditUser(Model):
 class BodyUploadData(Model):
     file: str
     tags: str | None = Field(default=None, description='Comma-separated. Tags: letters, digits and hyphens, up to 32 characters each; they are lowercased, with spaces and underscores turned into hyphens.')
+    chunking: Literal['size', 'structure'] | str | None = Field(default=None, description="How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. The new file's own mode; leave it out to follow the project's.")
 
 
 class BotListResponse(Model):
@@ -386,6 +387,7 @@ class FileResponse(Model):
     size_bytes: int
     created_at: datetime
     tags: list[str] = Field(description="The file's tags, in the order given.")
+    chunking: Literal['size', 'structure'] | str | None = Field(default=None, description="The file's own chunking mode; null follows its project's.")
 
 
 class FileTagsRequest(Model):
@@ -468,6 +470,7 @@ class JobRequest(Model):
     file_id: str = Field(description='The file_id returned by the upload endpoint.')
     chunk_size: int = Field(default=1000, description='Maximum chunk length in characters, overlap included.')
     overlap_size: int = Field(default=200, description='Characters of preceding text repeated at the start of each chunk.')
+    chunking: Literal['size', 'structure'] | str | None = Field(default=None, description="How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. Sets the file's own mode, kept for later processing; leave it out to keep the file's mode, or its project's.")
 
 
 class JobResponse(Model):
@@ -557,6 +560,7 @@ class ProcessRequest(Model):
     file_id: str = Field(description='The file_id returned by the upload endpoint.')
     chunk_size: int = Field(default=1000, description='Maximum chunk length in characters, overlap included.')
     overlap_size: int = Field(default=200, description='Characters of preceding text repeated at the start of each chunk.')
+    chunking: Literal['size', 'structure'] | str | None = Field(default=None, description="How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. Sets the file's own mode, kept for later processing; leave it out to keep the file's mode, or its project's.")
 
 
 class ProcessResponse(Model):
@@ -583,6 +587,17 @@ class ProjectResponse(Model):
     files_count: int
     chunks_count: int
     embedded_chunks_count: int = Field(description='Chunks that are indexed for search; equals chunks_count when the index is complete.')
+    chunking: Literal['size', 'structure'] | str = Field(default='size', description="How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode.")
+
+
+class ProjectSettingsResponse(Model):
+    chunking: Literal['size', 'structure'] | str = Field(description="How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode.")
+
+
+class ProjectSettingsUpdateRequest(Model):
+    """Only the fields sent are changed."""
+
+    chunking: Literal['size', 'structure'] | str | None = Field(default=None, description="How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. Applies to files processed from now on; process a file again to cut it the new way.")
 
 
 class ProjectShareResponse(Model):
@@ -966,5 +981,5 @@ class WorkspaceResponse(Model):
     role: Literal['owner', 'admin', 'editor', 'viewer'] | str
 
 
-for _model in (AcceptInvitationRequest, ApiKeyCreatedResponse, ApiKeyRequest, ApiKeyResponse, AskRequest, AskResponse, AssistantResponse, AssistantUpdateRequest, AuditActor, AuditEventResponse, AuditListResponse, AuditUser, BodyUploadData, BotListResponse, BotRequest, BotResponse, BotUpdateRequest, CardListResponse, CardRequest, CardResponse, CardSourceResponse, CardsRequest, ChunkListResponse, ChunkResponse, CitationResponse, ConnectionListResponse, ConnectionResponse, ConnectionStartRequest, ConnectionStartResponse, ConversationCreateRequest, ConversationDetailResponse, ConversationListResponse, ConversationResponse, DayUsageResponse, DeckRequest, DeckResponse, DeliveryListResponse, DeliveryResponse, DnsRecord, DomainRequest, DomainResponse, ErrorResponse, EvaluationRunListResponse, EvaluationRunResponse, FeedbackListResponse, FeedbackRequest, FeedbackResponse, FileListResponse, FileResponse, FileTagsRequest, FlashcardResponse, HTTPValidationError, HealthResponse, IndexRequest, IndexResponse, InvitationCreatedResponse, InvitationPreviewResponse, InvitationRequest, InvitationResponse, InvitationTokenRequest, JobListResponse, JobRequest, JobResponse, KeyPointResponse, LoginRequest, MeResponse, MemberResponse, MessageResponse, Meter, ModelShareResponse, PasswordChangeRequest, PasswordResetConfirmRequest, PasswordResetRequest, ProcessRequest, ProcessResponse, ProjectListItem, ProjectListResponse, ProjectResponse, ProjectShareResponse, ProjectUsageResponse, QuizQuestionResponse, RatedAnswerResponse, ReviewCardResponse, ReviewQueueResponse, ReviewRequest, RoleRequest, SearchFiltersRequest, SearchRequest, SearchResponse, SearchResult, SearchStepResponse, SessionResponse, SignupRequest, SiteResponse, SourceListResponse, SourcePageResponse, SourcePagesResponse, SourceRequest, SourceResponse, SsoDiscoverRequest, SsoDiscoverResponse, SsoProviderResponse, SsoSettingsRequest, SsoSettingsResponse, StudyRequest, StudyResponse, StudySourceResponse, TagListResponse, TagResponse, TenantUsageResponse, UploadResponse, UsageHistoryResponse, UsageResponse, UserResponse, ValidationError, WebhookCreatedResponse, WebhookListResponse, WebhookRequest, WebhookResponse, WelcomeResponse, WidgetAskRequest, WidgetConfigResponse, WidgetListResponse, WidgetRequest, WidgetResponse, WidgetUpdateRequest, WorkspaceRequest, WorkspaceResponse,):
+for _model in (AcceptInvitationRequest, ApiKeyCreatedResponse, ApiKeyRequest, ApiKeyResponse, AskRequest, AskResponse, AssistantResponse, AssistantUpdateRequest, AuditActor, AuditEventResponse, AuditListResponse, AuditUser, BodyUploadData, BotListResponse, BotRequest, BotResponse, BotUpdateRequest, CardListResponse, CardRequest, CardResponse, CardSourceResponse, CardsRequest, ChunkListResponse, ChunkResponse, CitationResponse, ConnectionListResponse, ConnectionResponse, ConnectionStartRequest, ConnectionStartResponse, ConversationCreateRequest, ConversationDetailResponse, ConversationListResponse, ConversationResponse, DayUsageResponse, DeckRequest, DeckResponse, DeliveryListResponse, DeliveryResponse, DnsRecord, DomainRequest, DomainResponse, ErrorResponse, EvaluationRunListResponse, EvaluationRunResponse, FeedbackListResponse, FeedbackRequest, FeedbackResponse, FileListResponse, FileResponse, FileTagsRequest, FlashcardResponse, HTTPValidationError, HealthResponse, IndexRequest, IndexResponse, InvitationCreatedResponse, InvitationPreviewResponse, InvitationRequest, InvitationResponse, InvitationTokenRequest, JobListResponse, JobRequest, JobResponse, KeyPointResponse, LoginRequest, MeResponse, MemberResponse, MessageResponse, Meter, ModelShareResponse, PasswordChangeRequest, PasswordResetConfirmRequest, PasswordResetRequest, ProcessRequest, ProcessResponse, ProjectListItem, ProjectListResponse, ProjectResponse, ProjectSettingsResponse, ProjectSettingsUpdateRequest, ProjectShareResponse, ProjectUsageResponse, QuizQuestionResponse, RatedAnswerResponse, ReviewCardResponse, ReviewQueueResponse, ReviewRequest, RoleRequest, SearchFiltersRequest, SearchRequest, SearchResponse, SearchResult, SearchStepResponse, SessionResponse, SignupRequest, SiteResponse, SourceListResponse, SourcePageResponse, SourcePagesResponse, SourceRequest, SourceResponse, SsoDiscoverRequest, SsoDiscoverResponse, SsoProviderResponse, SsoSettingsRequest, SsoSettingsResponse, StudyRequest, StudyResponse, StudySourceResponse, TagListResponse, TagResponse, TenantUsageResponse, UploadResponse, UsageHistoryResponse, UsageResponse, UserResponse, ValidationError, WebhookCreatedResponse, WebhookListResponse, WebhookRequest, WebhookResponse, WelcomeResponse, WidgetAskRequest, WidgetConfigResponse, WidgetListResponse, WidgetRequest, WidgetResponse, WidgetUpdateRequest, WorkspaceRequest, WorkspaceResponse,):
     _model.model_rebuild()

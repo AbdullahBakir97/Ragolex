@@ -532,6 +532,144 @@
         }
       }
     },
+    "/api/v1/projects/{project_id}/settings": {
+      "get": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "The project's settings: how its files are cut into chunks",
+        "operationId": "get_settings",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Project name: letters, digits, '_' and '-' (1-64 characters).",
+              "title": "Project Id"
+            },
+            "description": "Project name: letters, digits, '_' and '-' (1-64 characters)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSettingsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Signal: `project_not_found`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "project_not_found": {
+                    "value": {
+                      "signal": "project_not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "projects"
+        ],
+        "summary": "Change the project's settings",
+        "description": "Only the fields sent change. The project is created if it does not exist yet, so it can be set up before its first upload.",
+        "operationId": "update_settings",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Project name: letters, digits, '_' and '-' (1-64 characters).",
+              "title": "Project Id"
+            },
+            "description": "Project name: letters, digits, '_' and '-' (1-64 characters)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectSettingsUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects/{project_id}/assistant": {
       "get": {
         "tags": [
@@ -9910,6 +10048,22 @@
             ],
             "title": "Tags",
             "description": "Comma-separated. Tags: letters, digits and hyphens, up to 32 characters each; they are lowercased, with spaces and underscores turned into hyphens."
+          },
+          "chunking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "size",
+                  "structure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunking",
+            "description": "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. The new file's own mode; leave it out to follow the project's."
           }
         },
         "type": "object",
@@ -11504,6 +11658,22 @@
             "type": "array",
             "title": "Tags",
             "description": "The file's tags, in the order given."
+          },
+          "chunking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "size",
+                  "structure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunking",
+            "description": "The file's own chunking mode; null follows its project's."
           }
         },
         "type": "object",
@@ -11938,6 +12108,22 @@
             "title": "Overlap Size",
             "description": "Characters of preceding text repeated at the start of each chunk.",
             "default": 200
+          },
+          "chunking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "size",
+                  "structure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunking",
+            "description": "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. Sets the file's own mode, kept for later processing; leave it out to keep the file's mode, or its project's."
           }
         },
         "type": "object",
@@ -12492,6 +12678,22 @@
             "title": "Overlap Size",
             "description": "Characters of preceding text repeated at the start of each chunk.",
             "default": 200
+          },
+          "chunking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "size",
+                  "structure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunking",
+            "description": "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. Sets the file's own mode, kept for later processing; leave it out to keep the file's mode, or its project's."
           }
         },
         "type": "object",
@@ -12601,6 +12803,16 @@
             "type": "integer",
             "title": "Embedded Chunks Count",
             "description": "Chunks that are indexed for search; equals chunks_count when the index is complete."
+          },
+          "chunking": {
+            "type": "string",
+            "enum": [
+              "size",
+              "structure"
+            ],
+            "title": "Chunking",
+            "description": "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode.",
+            "default": "size"
           }
         },
         "type": "object",
@@ -12612,6 +12824,47 @@
           "embedded_chunks_count"
         ],
         "title": "ProjectResponse"
+      },
+      "ProjectSettingsResponse": {
+        "properties": {
+          "chunking": {
+            "type": "string",
+            "enum": [
+              "size",
+              "structure"
+            ],
+            "title": "Chunking",
+            "description": "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode."
+          }
+        },
+        "type": "object",
+        "required": [
+          "chunking"
+        ],
+        "title": "ProjectSettingsResponse"
+      },
+      "ProjectSettingsUpdateRequest": {
+        "properties": {
+          "chunking": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "size",
+                  "structure"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chunking",
+            "description": "How files are cut into chunks. `size`: filled up to chunk_size. `structure`: Markdown at its headings and into whole records: every table row a chunk of its own (with the table's header row), every list item whole, never a record cut in two; each chunk's heading path is embedded with it. Other file types are cut by size in either mode. Applies to files processed from now on; process a file again to cut it the new way."
+          }
+        },
+        "type": "object",
+        "title": "ProjectSettingsUpdateRequest",
+        "description": "Only the fields sent are changed."
       },
       "ProjectShareResponse": {
         "properties": {

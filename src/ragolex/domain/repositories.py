@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
+from .chunking import ChunkingMode
 from .models import (
     AnswerRecord,
     ApiKey,
@@ -300,14 +301,23 @@ class ProjectRepository(Protocol):
         """Set the name and the instructions of the project's assistant."""
         ...
 
+    async def set_chunking(self, project_id: int, chunking: ChunkingMode) -> Project:
+        """Set how the project's files are cut into chunks."""
+        ...
+
 
 class FileRepository(Protocol):
 
     async def add(self, *, project_id: int, key: str, original_name: str,
                   content_type: str, size_bytes: int,
                   content_sha256: str | None = None,
-                  tags: Sequence[str] = ()) -> FileRecord | None:
+                  tags: Sequence[str] = (), chunking: ChunkingMode | None = None) -> FileRecord | None:
         """Record a file; None when the project already has a file with this content."""
+        ...
+
+    async def set_chunking(self, project_id: int, key: str,
+                           chunking: ChunkingMode | None) -> FileRecord | None:
+        """Set how the file is cut into chunks (None: as its project); None if no such file."""
         ...
 
     async def get_by_key(self, project_id: int, key: str) -> FileRecord | None: ...
