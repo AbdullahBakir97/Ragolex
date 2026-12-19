@@ -1959,7 +1959,8 @@ def _source(row: SourceRow, project: ProjectRow, pages_count: int) -> Source:
                   and row.locked_until > datetime.now(row.locked_until.tzinfo),
                   last_synced_at=row.last_synced_at, next_sync_at=row.next_sync_at,
                   last_error=row.last_error, tags=tuple(row.tags),
-                  connection_id=row.connection_id)
+                  connection_id=row.connection_id, include=tuple(row.include),
+                  exclude=tuple(row.exclude), max_file_kb=row.max_file_kb)
 
 
 class SqlSourceRepository:
@@ -1980,13 +1981,16 @@ class SqlSourceRepository:
 
     async def create(self, *, project_id: int, kind: str, url: str, max_pages: int,
                      sync_interval_hours: int, tags: Sequence[str] = (),
-                     connection_id: str | None = None) -> Source:
+                     connection_id: str | None = None, include: Sequence[str] = (),
+                     exclude: Sequence[str] = (), max_file_kb: int | None = None) -> Source:
         source_id = str(uuid.uuid4())
         await self.session.execute(
             insert(SourceRow).values(id=source_id, project_id=project_id, kind=kind, url=url,
                                      max_pages=max_pages,
                                      sync_interval_hours=sync_interval_hours, tags=list(tags),
-                                     connection_id=connection_id, next_sync_at=func.now()))
+                                     connection_id=connection_id, next_sync_at=func.now(),
+                                     include=list(include), exclude=list(exclude),
+                                     max_file_kb=max_file_kb))
         return await self._by_id(source_id)
 
     async def get(self, project_id: int, source_id: str) -> Source | None:

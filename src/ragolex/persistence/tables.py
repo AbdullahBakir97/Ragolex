@@ -347,6 +347,10 @@ class SourceRow(Base):
     # removed while they do (checked at the end of a statement, so deleting a
     # tenant removes both).
     connection_id: Mapped[str | None] = mapped_column(ForeignKey("connections.id"), index=True)
+    # A repository's files to keep and to leave out, by glob, and the largest kept.
+    include: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    exclude: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    max_file_kb: Mapped[int | None] = mapped_column(Integer)
 
 
 class SourcePageRow(Base):

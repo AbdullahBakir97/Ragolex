@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from pathlib import PurePath
 
 from ragolex.core.errors import UnsupportedFileType
-from ragolex.domain.file_types import CODE_LANGUAGES
+from ragolex.domain.file_types import CODE_LANGUAGES, DATA_TYPES
 from ragolex.domain.ocr import OcrEngine
 
 from .base import DocumentLoader
@@ -38,15 +38,17 @@ class LoaderRegistry:
 
 def default_loader_registry(ocr: OcrEngine | None = None) -> LoaderRegistry:
     """Every supported file type; with ``ocr``, scanned PDF pages are read too."""
-    markdown, html = MarkdownLoader(), HtmlLoader()
+    markdown, html, text = MarkdownLoader(), HtmlLoader(), TextLoader()
     code = {language: CodeLoader(language) for language in set(CODE_LANGUAGES.values())}
     return LoaderRegistry({
         **{extension: code[language] for extension, language in CODE_LANGUAGES.items()},
-        ".txt": TextLoader(),
+        ".txt": text,
         ".md": markdown,
         ".markdown": markdown,
         ".html": html,
         ".htm": html,
         ".pdf": PdfLoader(ocr),
         ".docx": DocxLoader(),
+        # Data and scripts are read as plain text.
+        **{extension: text for extension in DATA_TYPES},
     })

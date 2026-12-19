@@ -667,7 +667,8 @@ class SourceRepository(Protocol):
 
     async def create(self, *, project_id: int, kind: str, url: str, max_pages: int,
                      sync_interval_hours: int, tags: Sequence[str] = (),
-                     connection_id: str | None = None) -> Source:
+                     connection_id: str | None = None, include: Sequence[str] = (),
+                     exclude: Sequence[str] = (), max_file_kb: int | None = None) -> Source:
         """A new source, due for its first sync at once."""
         ...
 

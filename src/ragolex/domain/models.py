@@ -579,6 +579,11 @@ class Source:
     # Given to the pages it stores.
     tags: tuple[str, ...] = ()
     connection_id: str | None = None
+    # A repository's files to keep, and to leave out, by glob (domain.globs),
+    # and the largest file kept in KB (None: the crawler's own limit).
+    include: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+    max_file_kb: int | None = None
 
 
 ConnectionKind = Literal["notion", "google_drive"]

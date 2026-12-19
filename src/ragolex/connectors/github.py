@@ -11,8 +11,10 @@ from urllib.parse import quote
 import httpx2
 
 from ragolex.core.errors import CrawlFailed
-from ragolex.domain.crawler import CrawledPage, UnreachablePage
+from ragolex.domain.crawler import CrawledPage, CrawlOptions, UnreachablePage
 from ragolex.domain.file_metadata import front_matter
+from ragolex.domain.file_types import CODE_TYPES, DATA_TYPES
+from ragolex.domain.globs import matches_any
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +22,8 @@ logger = logging.getLogger(__name__)
 DOCUMENT_TYPES = {".md": "text/markdown", ".markdown": "text/markdown", ".mdx": "text/markdown",
                   ".txt": "text/plain", ".rst": "text/plain", ".html": "text/html",
                   ".htm": "text/html", ".pdf": "application/pdf"}
+# What an include pattern may also keep: source code, data and scripts.
+INCLUDABLE_TYPES = {**DOCUMENT_TYPES, **CODE_TYPES, **DATA_TYPES}
 # Folders whose files are not the repository's documentation.
 SKIPPED_FOLDERS = {"node_modules", "vendor", "third_party", "site-packages"}
 _REPOSITORY = re.compile(
@@ -53,7 +57,10 @@ class GitHubCrawler:
     repositories and raises the API's rate limit from 60 requests an hour
     to 5000. Files gone from the repository are removed from the project.
     Each file's metadata is its ``repository`` and ``path``, and, for
-    Markdown, the plain values of its front matter.
+    Markdown, the plain values of its front matter. With ``options``,
+    ``include`` patterns keep code, data and scripts too (by their paths
+    from the repository's root), ``exclude`` patterns leave files out before
+    anything is fetched, and ``max_file_bytes`` lowers the size limit.
     """
 
     removes_missing = True
@@ -71,7 +78,7 @@ class GitHubCrawler:
         self._client = http_client or httpx2.AsyncClient(timeout=timeout_seconds)
 
     async def crawl(self, start_url: str, max_pages: int,
-                    access_token: str | None = None,
+                    access_token: str | None = None, options: CrawlOptions | None = None,
                     ) -> AsyncIterator[CrawledPage | UnreachablePage]:
         repository = parse_repository(start_url)
         if repository is None:
@@ -84,7 +91,10 @@ class GitHubCrawler:
             logger.warning("The tree of %s is too large for one request: some files are missed",
                            name)
         kept = 0
-        for path, media_type in _documents(tree.get("tree", []), repository.path, self.max_bytes):
+        options = options or CrawlOptions()
+        max_bytes = min(self.max_bytes, options.max_file_bytes or self.max_bytes)
+        for path, media_type in _documents(tree.get("tree", []), repository.path, max_bytes,
+                                           options):
             if kept >= max_pages:
                 break
             page_url = f"https://github.com/{name}/blob/{quote(ref)}/{quote(path)}"
@@ -134,8 +144,12 @@ def _metadata(path: str, repository: str, media_type: str, body: bytes) -> dict[
     return metadata
 
 
-def _documents(tree: list[dict], folder: str, max_bytes: int) -> list[tuple[str, str]]:
-    """The tree's documents under ``folder``, shallow ones first, with their media types."""
+def _documents(tree: list[dict], folder: str, max_bytes: int,
+               options: CrawlOptions) -> list[tuple[str, str]]:
+    """The tree's files to keep under ``folder``, shallow ones first, with their media types.
+
+    Only paths are looked at, so an excluded file is never fetched.
+    """
     prefix = f"{folder}/" if folder else ""
     found = []
     for entry in tree:
@@ -145,7 +159,14 @@ def _documents(tree: list[dict], folder: str, max_bytes: int) -> list[tuple[str,
         parts = PurePosixPath(path).parts
         if any(part.startswith(".") or part in SKIPPED_FOLDERS for part in parts[:-1]):
             continue
-        media_type = DOCUMENT_TYPES.get(PurePosixPath(path).suffix.lower())
+        if matches_any(path, options.exclude):
+            continue
+        suffix = PurePosixPath(path).suffix.lower()
+        if options.include:
+            media_type = (INCLUDABLE_TYPES.get(suffix)
+                          if matches_any(path, options.include) else None)
+        else:
+            media_type = DOCUMENT_TYPES.get(suffix)
         if media_type is None or entry.get("size", 0) > max_bytes:
             continue
         found.append((len(parts), path.lower(), path, media_type))

@@ -34,11 +34,16 @@ class SourceService:
 
     async def create(self, project_name: str, url: str, max_pages: int,
                      sync_interval_hours: int, tags: Sequence[str] = (),
-                     kind: SourceKind = "website", connection_id: str | None = None) -> Source:
+                     kind: SourceKind = "website", connection_id: str | None = None,
+                     include: Sequence[str] = (), exclude: Sequence[str] = (),
+                     max_file_kb: int | None = None) -> Source:
         """Add a source, synced at once; the project is created if it has no files yet.
 
         Its pages get ``tags``. Notion and Google Drive sources read through
         ``connection_id``, one of the workspace's connections of that kind.
+        A repository keeps the files matching ``include`` (by default its
+        documents), leaves out those matching ``exclude`` before fetching
+        them, and those larger than ``max_file_kb``.
         """
         host = urlsplit(url).hostname or ""
         if not self.allow_private_urls and is_local_host(host):
@@ -54,11 +59,14 @@ class SourceService:
                                                max_pages=max_pages,
                                                sync_interval_hours=sync_interval_hours,
                                                tags=clean_tags(tags),
-                                               connection_id=connection_id)
+                                               connection_id=connection_id,
+                                               include=include, exclude=exclude,
+                                               max_file_kb=max_file_kb)
         await record(self.uow, project.tenant_id, "source.created", source.id,
                      project=project.name, kind=kind, url=url, max_pages=max_pages,
                      sync_interval_hours=sync_interval_hours, tags=list(source.tags),
-                     connection_id=connection_id)
+                     connection_id=connection_id, include=list(include),
+                     exclude=list(exclude), max_file_kb=max_file_kb)
         await self.uow.commit()
         return source
 

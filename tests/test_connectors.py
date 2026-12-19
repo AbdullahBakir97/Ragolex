@@ -7,13 +7,14 @@ import pytest
 
 from ragolex.connectors.feed import FeedCrawler, normalize_feed
 from ragolex.connectors.github import GitHubCrawler, parse_repository
+from ragolex.domain.crawler import CrawlOptions
 from ragolex.core.errors import CrawlFailed
 
 
-def collect(crawler, url, max_pages=50):
+def collect(crawler, url, max_pages=50, options=None):
     async def run():
         try:
-            return [item async for item in crawler.crawl(url, max_pages)]
+            return [item async for item in crawler.crawl(url, max_pages, None, options)]
         finally:
             await crawler.aclose()
     return asyncio.run(run())
@@ -231,3 +232,64 @@ def test_a_repositorys_files_carry_their_path_and_front_matter():
         {"id": "U544", "status": "active", "repository": "acme/handbook", "path": "README.md"},
         {"repository": "acme/handbook", "path": "docs/notes.rst"},
         {"repository": "acme/handbook", "path": "docs/setup.md"}]
+
+
+CODE_TREE = {"truncated": False, "tree": [
+    {"path": "README.md", "type": "blob", "size": 10},
+    {"path": "tools/build.py", "type": "blob", "size": 10},
+    {"path": "tools/big.py", "type": "blob", "size": 5000},
+    {"path": "data/cards.json", "type": "blob", "size": 10},
+    {"path": "data/cards.csv", "type": "blob", "size": 10},
+    {"path": "config/game.yaml", "type": "blob", "size": 10},
+    {"path": "config/game.toml", "type": "blob", "size": 10},
+    {"path": "scripts/deploy.ps1", "type": "blob", "size": 10},
+    {"path": "scripts/run.sh", "type": "blob", "size": 10},
+    {"path": "confidential/keys.json", "type": "blob", "size": 10},
+    {"path": "confidential/notes.md", "type": "blob", "size": 10},
+    {"path": "art/model.blend", "type": "blob", "size": 10},
+]}
+
+
+def code_repository():
+    requests = []
+
+    def handler(request):
+        requests.append(request.url.path)
+        if request.url.path == "/repos/acme/game":
+            return httpx2.Response(200, json={"default_branch": "main"})
+        if request.url.path == "/repos/acme/game/git/trees/main":
+            return httpx2.Response(200, json=CODE_TREE)
+        return httpx2.Response(200, content=b"content")
+
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+    return GitHubCrawler(http_client=client), requests
+
+
+def paths(pages):
+    return [p.url.removeprefix("https://github.com/acme/game/blob/main/") for p in pages]
+
+
+def test_a_repository_keeps_only_its_documents_by_default():
+    crawler, _ = code_repository()
+
+    pages = collect(crawler, "https://github.com/acme/game")
+
+    assert paths(pages) == ["README.md", "confidential/notes.md"]
+
+
+def test_include_keeps_code_data_and_scripts_and_exclude_is_never_fetched():
+    crawler, requests = code_repository()
+    options = CrawlOptions(include=("*.md", "*.py", "data/**", "config/*", "scripts/"),
+                           exclude=("confidential/**",), max_file_bytes=1000)
+
+    pages = collect(crawler, "https://github.com/acme/game", options=options)
+
+    assert sorted(paths(pages)) == ["README.md", "config/game.toml", "config/game.yaml",
+                                    "data/cards.csv", "data/cards.json", "scripts/deploy.ps1",
+                                    "scripts/run.sh", "tools/build.py"]
+    assert {p.content_type for p in pages if p.url.endswith(".py")} == {"text/x-python"}
+    assert {p.content_type for p in pages if p.url.endswith(".json")} == {"application/json"}
+    # Excluded and too large files were never fetched; neither was an unreadable type.
+    fetched = [path.removeprefix("/repos/acme/game/contents/") for path in requests]
+    assert not any(path.startswith("confidential") for path in fetched)
+    assert "tools/big.py" not in fetched and "art/model.blend" not in fetched

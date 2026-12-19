@@ -520,6 +520,7 @@ Supported files, chosen by extension:
 | `.md`, `.markdown` | One document per section, keeping the Markdown; YAML front matter is left out | `section` |
 | `.html`, `.htm` | The readable text, one document per section; scripts, styles, navigation, footers and forms are left out | `section`, `title` (the page's `<title>`) |
 | `.docx` | One document per section; tables as one line per row, list items with `-` | `section` |
+| `.json`, `.csv`, `.yaml`, `.yml`, `.toml`, `.ps1`, `.sh` | UTF-8 text, as it is | |
 | Source code: `.py`, `.js`, `.mjs`, `.cjs`, `.jsx`, `.ts`, `.mts`, `.cts`, `.tsx`, `.go`, `.java`, `.kt`, `.kts`, `.cs`, `.c`, `.h`, `.cpp`, `.cc`, `.cxx`, `.hpp`, `.hh`, `.hxx`, `.rs`, `.php`, `.swift` | One document per definition; see [Source code](#source-code) | `section` (the definition's name), `language` |
 
 A section starts at a heading (in Word, a paragraph in a heading style) and its text starts with that heading. `section` is the path of headings above it, such as `"Setup > Install"`, so chunks never mix two sections and citations can say where they come from. Scanned PDFs are read with OCR when `OCR_ENGINE` is set ([Reading scanned PDFs](configuration.md#reading-scanned-pdfs)): their pages' chunks have `"ocr": true` in their metadata. The older `.doc` format is not read.
@@ -772,6 +773,30 @@ curl -X POST http://localhost:8000/api/v1/projects/demo1/sources -H "Content-Typ
 - **`github`:** `https://github.com/<owner>/<repo>`, at its default branch, or `.../tree/<branch or tag>/<folder>` for one branch and folder. Its Markdown, text, reStructuredText, HTML and PDF files are kept, top-level ones first, up to `max_pages`; hidden and vendored folders (`.github`, `node_modules`, `vendor`) are skipped. Each is a page at its `github.com/.../blob/...` address, so answers cite it, and files deleted from the repository are removed from the project. `GITHUB_TOKEN` reads private repositories and raises GitHub's rate limit from 60 requests an hour to 5000: a sync makes two requests, plus one per file. A repository that cannot be read (not found, rate limited) fails the sync with `last_error` and keeps every page.
 
 Any other `kind`, or a `github` URL that is not a repository's, is refused with `422`.
+
+#### Code, data and private folders from a repository
+
+By default a `github` source keeps the repository's documents only. Three optional fields of a `github` source choose its files instead:
+
+| Field | Default | Keeps |
+|---|---|---|
+| `include` | `[]`: the documents above | The files matching any of these glob patterns, of any readable type: documents, [source code](#source-code) (`.py` and the other languages), data (`.json`, `.csv`, `.yaml`, `.yml`, `.toml`) and scripts (`.ps1`, `.sh`), the last two read as plain text |
+| `exclude` | `[]` | Leaves out the files matching any of these patterns, whatever `include` says. **Paths are matched before anything is fetched**, so an excluded file never reaches the server: use it for confidential folders |
+| `max_file_kb` | the upload limit | Leaves out files larger than this many kilobytes, also before fetching them |
+
+Patterns follow `.gitignore`, from the repository's root (not from the source's folder):
+- A pattern without a slash matches a file name in any folder: `*.py`.
+- A pattern with a slash matches the path: `data/*.json` matches the JSON files right in `data`, `docs/**/*.md` every Markdown file in `docs` and the folders under it, and `confidential/**` or `confidential/` everything under `confidential`.
+- Matching ignores case.
+
+```bash
+curl -X POST http://localhost:8000/api/v1/projects/game/sources -H "Content-Type: application/json" \
+  -d '{"kind": "github", "url": "https://github.com/acme/game",
+       "include": ["*.md", "*.py", "data/**/*.json", "config/*.yaml", "tools/*.ps1"],
+       "exclude": ["confidential/**", "**/secrets/**"], "max_file_kb": 512}'
+```
+
+Files keep their names and extensions (`acme_game_blob_main_tools_build.py`), so each is read by its own reader: code by its definitions, data and scripts as text. Each file's [metadata](#file-metadata) holds its `repository` and `path`. A file deleted from the repository, or no longer kept by the patterns, leaves the project at the next sync, with its chunks. To change a source's patterns, add it again with the new ones and remove the old one.
 
 ### Notion and Google Drive
 

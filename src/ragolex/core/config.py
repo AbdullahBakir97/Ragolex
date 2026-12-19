@@ -8,7 +8,7 @@ from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from ragolex.core.encryption import KeyRing, parse_keys
-from ragolex.domain.file_types import CODE_TYPES
+from ragolex.domain.file_types import CODE_TYPES, DATA_TYPES
 from ragolex.domain.llm import TokenPrices
 from ragolex.domain.models import Limits
 from ragolex.domain.search import HybridSettings
@@ -55,6 +55,7 @@ class Settings(BaseSettings):
         "text/plain", "text/markdown", "text/html", "application/pdf",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         *sorted(set(CODE_TYPES.values())),
+        *sorted(set(DATA_TYPES.values())),
     ]
     FILE_MAX_SIZE: int = Field(default=10, gt=0, description="Maximum upload size in MB")
     FILE_DEFAULT_CHUNK_SIZE: int = Field(default=512_000, gt=0,

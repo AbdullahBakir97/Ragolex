@@ -9,7 +9,7 @@ from xml.etree import ElementTree
 import httpx2
 
 from ragolex.core.errors import CrawlFailed
-from ragolex.domain.crawler import CrawledPage, UnreachablePage
+from ragolex.domain.crawler import CrawledPage, CrawlOptions, UnreachablePage
 
 from .website import MAX_REDIRECTS, USER_AGENT, WebsiteCrawler, normalize
 
@@ -42,7 +42,7 @@ class FeedCrawler:
                                    max_bytes=max_bytes, http_client=http_client)
 
     async def crawl(self, start_url: str, max_pages: int,
-                    access_token: str | None = None,
+                    access_token: str | None = None, options: CrawlOptions | None = None,
                     ) -> AsyncIterator[CrawledPage | UnreachablePage]:
         url = normalize_feed(start_url)
         if url is None:
