@@ -6,8 +6,11 @@ or a list of facts, comes out as chunks holding parts of several records,
 cut wherever the size runs out. This splitter keeps records whole instead:
 
 - every table row is a chunk of its own, with the table's header row and
-  its separator line put before it, so the row still says what its columns
-  are; its first cell is the chunk's ``row_key``;
+  its delimiter row put before it, so the row still says what its columns
+  are; its first cell is the chunk's ``row_key``. Tables are found as
+  GitHub Flavored Markdown defines them: by a delimiter row (``--- | :-:``)
+  under a header row with as many cells, outer pipes optional, and
+  ``\\|`` a pipe inside a cell;
 - every top-level list item is a chunk of its own, with its nested items
   and continuation lines;
 - a fenced code block is kept whole;
@@ -39,8 +42,11 @@ Piece = tuple[str, dict[str, str]]
 _HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+\S")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 _LIST_ITEM = re.compile(r"^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+\S")
-_TABLE_LINE = re.compile(r"^ {0,3}\|.*\|[ \t]*$")
-_TABLE_SEPARATOR = re.compile(r"^ {0,3}\|?[ \t]*:?-{1,}:?[ \t]*(\|[ \t]*:?-{1,}:?[ \t]*)*\|?[ \t]*$")
+_BLOCK_QUOTE = re.compile(r"^ {0,3}>")
+_THEMATIC_BREAK = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
+# A pipe that separates cells: one not escaped with a backslash.
+_CELL_PIPE = re.compile(r"(?<!\\)\|")
+_DELIMITER_CELL = re.compile(r"^:?-+:?$")
 # Emphasis and code marks around a cell's text: **U544**, `O-128`, _x_.
 _CELL_MARKS = re.compile(r"^[*_`~]+|[*_`~]+$")
 
@@ -114,8 +120,7 @@ def parse_records(text: str) -> list[_Record]:
             end = _fence_end(lines, index, fence.group(1))
             records.append(_Record("code", lines[index:end]))
             index = end
-        elif (_TABLE_LINE.match(line) and index + 1 < len(lines)
-              and _TABLE_SEPARATOR.match(lines[index + 1])):
+        elif table_starts(lines, index):
             index = _table(lines, index, records)
         elif _LIST_ITEM.match(line):
             index = _list_item(lines, index, records)
@@ -131,8 +136,7 @@ def parse_records(text: str) -> list[_Record]:
 def _starts_record(lines: list[str], index: int) -> bool:
     line = lines[index]
     return bool(_HEADING.match(line) or _FENCE.match(line) or _LIST_ITEM.match(line)
-                or (_TABLE_LINE.match(line) and index + 1 < len(lines)
-                    and _TABLE_SEPARATOR.match(lines[index + 1])))
+                or table_starts(lines, index))
 
 
 def _fence_end(lines: list[str], start: int, fence: str) -> int:
@@ -142,11 +146,53 @@ def _fence_end(lines: list[str], start: int, fence: str) -> int:
     return len(lines)  # an unclosed fence runs to the end
 
 
+def cells(line: str) -> list[str]:
+    """A table line's cells, as GFM splits them: at pipes not escaped with a backslash, the
+    line's leading and trailing pipe optional. ``\\|`` stays in its cell."""
+    text = line.strip()
+    if text.startswith("|"):
+        text = text[1:]
+    if text.endswith("|") and not text.endswith("\\|"):
+        text = text[:-1]
+    return [cell.strip() for cell in _CELL_PIPE.split(text)]
+
+
+def _is_delimiter_row(line: str) -> bool:
+    """A GFM delimiter row: cells of hyphens, each with an optional colon at either end."""
+    if len(line) - len(line.lstrip(" ")) > 3:
+        return False
+    found = cells(line)
+    return bool(found) and all(_DELIMITER_CELL.match(cell) for cell in found)
+
+
+def table_starts(lines: list[str], index: int) -> bool:
+    """Whether a GFM table starts at ``index``: a header row, then a delimiter row with as
+    many cells. One of the two must have a pipe, so ``Title`` over ``---`` stays a
+    heading."""
+    if index + 1 >= len(lines):
+        return False
+    header, delimiter = lines[index], lines[index + 1]
+    if not header.strip() or len(header) - len(header.lstrip(" ")) > 3:
+        return False
+    if not _is_delimiter_row(delimiter):
+        return False
+    if not (_CELL_PIPE.search(header) or "|" in delimiter):
+        return False
+    return len(cells(header)) == len(cells(delimiter))
+
+
+def _ends_table(line: str) -> bool:
+    """A blank line, or the start of another block, ends a table's body."""
+    return (not line.strip() or bool(_HEADING.match(line) or _FENCE.match(line)
+                                     or _BLOCK_QUOTE.match(line) or _THEMATIC_BREAK.match(line)
+                                     or _LIST_ITEM.match(line)))
+
+
 def _table(lines: list[str], start: int, records: list[_Record]) -> int:
-    """One record per body row, each with the header and separator lines first."""
+    """One record per body row, each with the header and delimiter rows first."""
     header, separator = lines[start], lines[start + 1]
     index = start + 2
-    while index < len(lines) and _TABLE_LINE.match(lines[index]):
+    while index < len(lines) and not _ends_table(lines[index]):
         row = lines[index]
         record = _Record("table_row", [header, separator, row])
         if key := row_key(row):
@@ -175,7 +221,7 @@ def _list_item(lines: list[str], start: int, records: list[_Record]) -> int:
         if _LIST_ITEM.match(line) and _indent(line) <= indent:
             break  # the next item of the same list
         if _HEADING.match(line) or (_FENCE.match(line) and _indent(line) <= indent) or (
-                _TABLE_LINE.match(line) and _indent(line) <= indent):
+                table_starts(lines, end) and _indent(line) <= indent):
             break
         end += 1
     records.append(_Record("list_item", lines[start:end]))
@@ -188,8 +234,8 @@ def _indent(line: str) -> int:
 
 def row_key(row: str) -> str | None:
     """A table row's first non-empty cell, without emphasis marks: its usual id."""
-    for cell in row.strip().strip("|").split("|"):
-        value = _CELL_MARKS.sub("", cell.strip()).strip()
+    for cell in cells(row):
+        value = _CELL_MARKS.sub("", cell.replace("\\|", "|")).strip()
         if value:
             return value[:200]
     return None

@@ -533,7 +533,7 @@ A section starts at a heading (in Word, a paragraph in a heading style) and its 
 Cutting by size fills each chunk up to `chunk_size`, which suits prose. A Markdown file made of many short records, such as a decision log of hundreds of table rows or a list of facts, then comes out as chunks holding the end of one record and the start of the next: a question about one record finds a chunk about three. The `structure` mode cuts Markdown into whole records instead:
 
 - It cuts at headings, like the size mode.
-- **Every table row is a chunk of its own**, with the table's header row and separator line before it, so it still says what its columns are. The row's first cell (without `**` or backticks) is its `row_key`, e.g. `U544`.
+- **Every table row is a chunk of its own**, with the table's header row and delimiter row before it, so it still says what its columns are. The row's first cell (without `**` or backticks) is its `row_key`, e.g. `U544`. Tables are found as [GitHub Flavored Markdown](https://github.github.com/gfm/#tables-extension-) defines them: a header row over a delimiter row with as many cells (`--- | :-: | --:`), the outer pipes optional (`Id | Text` is a table), and `\|` a pipe inside a cell. A table ends at a blank line or another block (a heading, a list, a code fence).
 - **Every top-level list item is a chunk of its own**, with its nested items and continuation lines.
 - A fenced code block stays whole; paragraphs are joined up to `chunk_size`, never across a record.
 - No record is cut in two, unless it is longer than four times `chunk_size`: it is then cut like text, and its chunks are numbered `part` `"1"`, `"2"`, ...
