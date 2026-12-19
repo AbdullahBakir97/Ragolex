@@ -338,7 +338,8 @@ def get_search_service(request: Request, uow: UnitOfWorkDep, embedder: EmbedderD
                        settings: SettingsDep) -> SearchService:
     return SearchService(uow=uow, embedder=embedder, mode=settings.SEARCH_MODE,
                          reranker=request.app.state.reranker,
-                         rerank_candidates=settings.RERANK_CANDIDATES)
+                         rerank_candidates=settings.RERANK_CANDIDATES,
+                         hybrid=settings.hybrid)
 
 
 SearchServiceDep = Annotated[SearchService, Depends(get_search_service)]
@@ -451,7 +452,8 @@ def background_answer_service(app: FastAPI, uow: UnitOfWork, settings: Settings,
         raise LLMNotConfigured()
     search = SearchService(uow=uow, embedder=app.state.embedder, mode=settings.SEARCH_MODE,
                            reranker=app.state.reranker,
-                           rerank_candidates=settings.RERANK_CANDIDATES)
+                           rerank_candidates=settings.RERANK_CANDIDATES,
+                           hybrid=settings.hybrid)
     return AnswerService(search=search, llm=app.state.llm, uow=uow,
                          min_score=settings.ANSWER_MIN_SCORE, prices=settings.llm_prices,
                          limits=limits, max_research_steps=settings.RESEARCH_MAX_STEPS)

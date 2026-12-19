@@ -61,6 +61,10 @@ Settings are read from `.env` in the repository root (copy it from `.env.example
 | `WEBHOOK_TIMEOUT_SECONDS` | `10` | How long a webhook's receiver has to answer (up to 60) |
 | `BOT_TIMEOUT_SECONDS` | `15` | How long Telegram, Slack and WhatsApp have to answer a [bot](api.md#chat-bots-telegram-slack-and-whatsapp)'s call (up to 60) |
 | `SEARCH_MODE` | `"hybrid"` | `hybrid` ranks chunks by meaning and by the words they share with the question, merged by reciprocal rank fusion; `vector` by meaning only. Scores are the cosine similarity either way |
+| `FTS_CONFIG` | `"english"` | PostgreSQL's text search configuration for the words half of hybrid search: `english` stems English words (`deploys` finds `deploy`); `simple` keeps every word as written, for other or mixed languages; `german`, `french`... for one other language. Changing it rebuilds the search column when the app next starts (nothing is lost); an unknown name stops the start. See [Exact ids in search](api.md#exact-ids-in-search) |
+| `SEARCH_VECTOR_WEIGHT` | `1.0` | Weight (0–10) of the closest-in-meaning list in hybrid search's rank fusion |
+| `SEARCH_TEXT_WEIGHT` | `1.0` | Weight (0–10) of the shared-words list |
+| `SEARCH_EXACT_WEIGHT` | `0.0` | Weight (0–10) of the exact-terms list: chunks holding the question's ids (letters with digits, such as `U544`, `O-128`, `L-10`) as whole phrases. `0` leaves it out; `1.0` to `2.0` suits projects whose questions name ids |
 | `ANSWER_MIN_SCORE` | `0.3` | Chunks scoring below this cosine similarity are not used for answers; with none left the answer is `no_answer`. The default suits `text-embedding-3-small`; other models may need another value |
 | `RESEARCH_MAX_STEPS` | `3` | Most planning and review steps of [research mode](api.md#research-mode) (1–5), whatever a request asks for. Each step is one model call, and its searches are embedding calls |
 | `STUDY_MAX_CHARACTERS` | `32000` | Characters of a document given to the model at once for [study material](api.md#study) (1,000–1,000,000); a longer document is given in chunks spread evenly over it. Raise it for models with a large context |

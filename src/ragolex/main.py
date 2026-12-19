@@ -54,6 +54,7 @@ from ragolex.persistence.database import (
     create_engine,
     create_session_factory,
     match_embedding_dimensions,
+    match_text_config,
     trace_engine,
 )
 from ragolex.persistence.repositories import unit_of_work_factory
@@ -80,6 +81,11 @@ async def _check_embedding_dimensions(engine: AsyncEngine, settings: Settings) -
     if previous is not None:
         logger.warning("No vectors were stored yet, so the vector size changed from %d to %d "
                        "dimensions to match EMBEDDING_DIMENSIONS.", previous, wanted)
+    previous_config = await match_text_config(engine, settings.FTS_CONFIG)
+    if previous_config is not None:
+        logger.warning("Full-text search now uses the %r text search configuration instead of "
+                       "%r, as FTS_CONFIG says; the search column was rebuilt.",
+                       settings.FTS_CONFIG, previous_config)
 
 
 def _lifespan(settings: Settings) -> Callable[[FastAPI], AbstractAsyncContextManager[None]]:
