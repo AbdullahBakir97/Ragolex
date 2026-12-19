@@ -111,3 +111,16 @@ def source_date(metadata: Mapping[str, Any]) -> str | None:
     if isinstance(value, bool) or not isinstance(value, str | int) or value == "":
         return None
     return str(value)[:64]
+
+
+def source_location(file_key: str, metadata: Mapping[str, Any]) -> str:
+    """Where a source is, for a reader to open it: its file, then its heading path,
+    table row and page as far as known, e.g. "a1b2_decisions.md > Log > 2026 > row U544"."""
+    parts = [file_key]
+    if isinstance(section := metadata.get("section"), str) and section:
+        parts.append(section)
+    if isinstance(row := metadata.get("row_key"), str) and row:
+        parts.append(f"row {row}")
+    if (page := metadata.get("page")) is not None and not isinstance(page, bool):
+        parts.append(f"page {page}")
+    return " > ".join(parts)

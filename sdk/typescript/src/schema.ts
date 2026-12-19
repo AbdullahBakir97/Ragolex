@@ -2212,6 +2212,16 @@ export interface components {
              * @description The source's date, from its metadata ("date"), when it has one; answers name it so a reader can tell new from old.
              */
             date?: string | null;
+            /**
+             * Row Key
+             * @description The table row the passage is, by its first cell (e.g. "U544"), with structure chunking; null otherwise.
+             */
+            row_key?: string | null;
+            /**
+             * Location
+             * @description Where to open the source: its file id, then its heading path, table row and page as far as known, e.g. "a16q20nzrtvj_decisions.md > Log > 2026 > row U544".
+             */
+            location?: string | null;
         };
         /** ConnectionListResponse */
         ConnectionListResponse: {
