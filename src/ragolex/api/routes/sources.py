@@ -34,7 +34,8 @@ def _source(source: Source) -> SourceResponse:
                           pages_count=source.pages_count, syncing=source.syncing,
                           last_synced_at=source.last_synced_at, next_sync_at=source.next_sync_at,
                           last_error=source.last_error, tags=list(source.tags),
-                          created_at=source.created_at)
+                          include=list(source.include), exclude=list(source.exclude),
+                          max_file_kb=source.max_file_kb, created_at=source.created_at)
 
 
 @router.post(
@@ -59,7 +60,9 @@ async def create_source(project_id: ProjectId, request: SourceRequest, principal
         raise ScopeMissing("Notion and Google Drive sources need the admin scope")
     return _source(await service.create(project_id, str(request.url), request.max_pages,
                                         request.sync_interval_hours, request.tags,
-                                        request.kind, request.connection_id))
+                                        request.kind, request.connection_id,
+                                        include=request.include, exclude=request.exclude,
+                                        max_file_kb=request.max_file_kb))
 
 
 @router.get("/{project_id}/sources", dependencies=[READ], summary="List a project's sources",

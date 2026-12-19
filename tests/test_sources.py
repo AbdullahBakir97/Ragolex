@@ -171,8 +171,9 @@ class ScriptedCrawler:
         self.urls = []
         self.tokens = []
 
-    async def crawl(self, start_url, max_pages, access_token=None):
+    async def crawl(self, start_url, max_pages, access_token=None, options=None):
         self.urls.append(start_url)
+        self.options = options
         self.tokens.append(access_token)
         crawl = self.crawls.pop(0)
         if isinstance(crawl, Exception):
@@ -198,7 +199,8 @@ def sync(db, files_dir):
                 syncer = SourceSyncer(unit_of_work_factory(create_session_factory(engine)),
                                       FileStorage(root=files_dir),
                                       {"website": crawler, "feed": crawler, "github": crawler},
-                                      allowed_types=["text/html", "text/plain", "text/markdown"],
+                                      allowed_types=["text/html", "text/plain", "text/markdown",
+                                                     "text/x-python", "application/json"],
                                       max_bytes=1_000_000, read_size=1024, max_attempts=3,
                                       limits=Limits(requests_per_minute=0, answers_per_month=0,
                                                     storage_mb=0))
@@ -391,3 +393,51 @@ def test_a_pages_metadata_from_its_crawler_is_kept_unless_unacceptable(client, s
               for f in client.get("/api/v1/projects/docs/files").json()["items"]}
     assert listed == {f"{SITE}/guide/": {"path": "guide/index.html", "kind": "guide"},
                       f"{SITE}/guide/bad": {}}
+
+
+GAME = "https://github.com/acme/game"
+
+
+def github_page(path, body, content_type):
+    return CrawledPage(url=f"{GAME}/blob/main/{path}", content_type=content_type,
+                       body=body.encode(), metadata={"repository": "acme/game", "path": path})
+
+
+def test_a_github_source_keeps_code_and_data_and_drops_deleted_files(client, sync, query):
+    response = client.post("/api/v1/projects/docs/sources", json={
+        "kind": "github", "url": GAME, "include": ["*.md", "*.py", "data/*.json"],
+        "exclude": ["confidential/**"], "max_file_kb": 64})
+    assert response.status_code == 201, response.text
+    source = response.json()
+    assert (source["include"], source["exclude"], source["max_file_kb"]) == (
+        ["*.md", "*.py", "data/*.json"], ["confidential/**"], 64)
+    crawler = ScriptedCrawler(
+        [github_page("tools/build.py", "def build():\n    return 1\n", "text/x-python"),
+         github_page("data/cards.json", '{"id": "O-128"}', "application/json")],
+        [github_page("tools/build.py", "def build():\n    return 1\n", "text/x-python")])
+
+    sync(crawler)
+
+    stored = {f["original_name"]: f for f in client.get("/api/v1/projects/docs/files").json()[
+        "items"]}
+    assert crawler.options.include == ("*.md", "*.py", "data/*.json")
+    assert crawler.options.exclude == ("confidential/**",)
+    assert crawler.options.max_file_bytes == 64 * 1024
+    assert stored[f"{GAME}/blob/main/tools/build.py"]["file_id"].endswith("tools_build.py")
+    assert stored[f"{GAME}/blob/main/tools/build.py"]["content_type"] == "text/x-python"
+    assert stored[f"{GAME}/blob/main/data/cards.json"]["file_id"].endswith("cards.json")
+
+    client.post(f"/api/v1/projects/docs/sources/{source['id']}/sync")
+    sync(crawler)
+
+    # The file gone from the repository left the project, its chunks with it.
+    assert list(f["original_name"] for f in client.get("/api/v1/projects/docs/files").json()[
+        "items"]) == [f"{GAME}/blob/main/tools/build.py"]
+
+
+def test_file_patterns_are_only_for_github_sources(client):
+    response = client.post("/api/v1/projects/docs/sources",
+                           json={"url": f"{SITE}/guide/", "exclude": ["private/**"]})
+
+    assert response.status_code == 422
+    assert "github" in response.text

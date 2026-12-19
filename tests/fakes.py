@@ -1274,13 +1274,15 @@ class FakeSources:
                        syncing=source.id in self.locked)
 
     async def create(self, *, project_id, kind, url, max_pages, sync_interval_hours,
-                     tags=(), connection_id=None) -> Source:
+                     tags=(), connection_id=None, include=(), exclude=(),
+                     max_file_kb=None) -> Source:
         project = self._project(project_id)
         now = datetime.now(UTC)
         source = Source(id=str(uuid.uuid4()), tenant_id=project.tenant_id, project_id=project_id,
                         project_name=project.name, kind=kind, url=url, max_pages=max_pages,
                         sync_interval_hours=sync_interval_hours, created_at=now, next_sync_at=now,
-                        tags=tuple(tags), connection_id=connection_id)
+                        tags=tuple(tags), connection_id=connection_id, include=tuple(include),
+                        exclude=tuple(exclude), max_file_kb=max_file_kb)
         self.by_id[source.id] = source
         return self._view(source)
 

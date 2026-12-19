@@ -17,7 +17,7 @@ from urllib.parse import urlencode, urlsplit
 import httpx2
 
 from ragolex.core.errors import ConnectionFailed, CrawlFailed
-from ragolex.domain.crawler import CrawledPage, UnreachablePage
+from ragolex.domain.crawler import CrawledPage, CrawlOptions, UnreachablePage
 from ragolex.domain.models import ConnectionTokens, OAuthGrant
 
 logger = logging.getLogger(__name__)
@@ -124,7 +124,7 @@ class NotionCrawler:
         self._client = http_client or httpx2.AsyncClient(timeout=timeout_seconds)
 
     async def crawl(self, start_url: str, max_pages: int,
-                    access_token: str | None = None,
+                    access_token: str | None = None, options: CrawlOptions | None = None,
                     ) -> AsyncIterator[CrawledPage | UnreachablePage]:
         if not access_token:
             raise CrawlFailed("a Notion source needs a connection")

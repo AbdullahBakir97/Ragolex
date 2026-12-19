@@ -4,6 +4,22 @@ from typing import Any, Protocol
 
 
 @dataclass(frozen=True)
+class CrawlOptions:
+    """What a source keeps, besides its kind's own rules (repositories only, for now).
+
+    ``include`` names the files to keep by glob pattern (domain.globs), of
+    every readable type; empty keeps the kind's usual documents.
+    ``exclude`` leaves files out before they are fetched, whatever else
+    says. ``max_file_bytes`` leaves out larger files; None keeps the
+    crawler's own limit.
+    """
+
+    include: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+    max_file_bytes: int | None = None
+
+
+@dataclass(frozen=True)
 class CrawledPage:
     """A page fetched from a website: where it was found, and its content."""
 
@@ -30,8 +46,8 @@ class Crawler(Protocol):
     # list only their latest entries.
     removes_missing: bool
 
-    def crawl(self, start_url: str, max_pages: int,
-              access_token: str | None = None) -> AsyncIterator[CrawledPage | UnreachablePage]:
+    def crawl(self, start_url: str, max_pages: int, access_token: str | None = None,
+              options: CrawlOptions | None = None) -> AsyncIterator[CrawledPage | UnreachablePage]:
         """The source's pages, up to ``max_pages``.
 
         ``access_token`` reads a source through its connection (Notion,

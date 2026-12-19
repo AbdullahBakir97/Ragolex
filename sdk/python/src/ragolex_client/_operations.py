@@ -388,12 +388,15 @@ class Operations:
         max_pages: int | Unset = UNSET,
         sync_interval_hours: int | Unset = UNSET,
         tags: list[str] | Unset = UNSET,
+        include: list[str] | Unset = UNSET,
+        exclude: list[str] | Unset = UNSET,
+        max_file_kb: int | None | Unset = UNSET,
     ) -> SourceResponse:
         """Keep a website's pages, a feed's entries, a GitHub repository's documents, Notion pages or a Google Drive folder's files
 
         A website's pages under the URL's folder are crawled, following their links (robots.txt is obeyed); a feed's entries are read; a GitHub repository's documents are listed and fetched; Notion pages and Google Drive files are read through one of the workspace's connections. Each page is stored as a file and processed and indexed in the background; then again every `sync_interval_hours`, adding new pages, replacing changed ones and deleting the ones that are gone (a feed's older entries stay). The first sync starts at once. The project is created if it has no files yet.
         """
-        return self._request('POST', f'/api/v1/projects/{_path(project_id)}/sources', query={}, json=_body(SourceRequest, {'kind': kind, 'url': url, 'connection_id': connection_id, 'max_pages': max_pages, 'sync_interval_hours': sync_interval_hours, 'tags': tags}, optional=False), response=SourceResponse.model_validate)
+        return self._request('POST', f'/api/v1/projects/{_path(project_id)}/sources', query={}, json=_body(SourceRequest, {'kind': kind, 'url': url, 'connection_id': connection_id, 'max_pages': max_pages, 'sync_interval_hours': sync_interval_hours, 'tags': tags, 'include': include, 'exclude': exclude, 'max_file_kb': max_file_kb}, optional=False), response=SourceResponse.model_validate)
 
     def list_sources(
         self,
@@ -1585,12 +1588,15 @@ class AsyncOperations:
         max_pages: int | Unset = UNSET,
         sync_interval_hours: int | Unset = UNSET,
         tags: list[str] | Unset = UNSET,
+        include: list[str] | Unset = UNSET,
+        exclude: list[str] | Unset = UNSET,
+        max_file_kb: int | None | Unset = UNSET,
     ) -> SourceResponse:
         """Keep a website's pages, a feed's entries, a GitHub repository's documents, Notion pages or a Google Drive folder's files
 
         A website's pages under the URL's folder are crawled, following their links (robots.txt is obeyed); a feed's entries are read; a GitHub repository's documents are listed and fetched; Notion pages and Google Drive files are read through one of the workspace's connections. Each page is stored as a file and processed and indexed in the background; then again every `sync_interval_hours`, adding new pages, replacing changed ones and deleting the ones that are gone (a feed's older entries stay). The first sync starts at once. The project is created if it has no files yet.
         """
-        return await self._request('POST', f'/api/v1/projects/{_path(project_id)}/sources', query={}, json=_body(SourceRequest, {'kind': kind, 'url': url, 'connection_id': connection_id, 'max_pages': max_pages, 'sync_interval_hours': sync_interval_hours, 'tags': tags}, optional=False), response=SourceResponse.model_validate)
+        return await self._request('POST', f'/api/v1/projects/{_path(project_id)}/sources', query={}, json=_body(SourceRequest, {'kind': kind, 'url': url, 'connection_id': connection_id, 'max_pages': max_pages, 'sync_interval_hours': sync_interval_hours, 'tags': tags, 'include': include, 'exclude': exclude, 'max_file_kb': max_file_kb}, optional=False), response=SourceResponse.model_validate)
 
     async def list_sources(
         self,
