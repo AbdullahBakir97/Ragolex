@@ -1360,6 +1360,28 @@ class SourceRequest(BaseModel):
         return self
 
 
+class SourcePatternsRequest(BaseModel):
+    """A change to which of a repository's files a source keeps; omitted fields stay as they are."""
+
+    include: list[GlobPattern] | None = Field(
+        default=None, max_length=MAX_PATTERNS,
+        description=INCLUDE_DESCRIPTION + " Omit it to keep the current list; [] for none.",
+        examples=[["*.md", "*.py"]])
+    exclude: list[GlobPattern] | None = Field(
+        default=None, max_length=MAX_PATTERNS,
+        description=EXCLUDE_DESCRIPTION + " Omit it to keep the current list; [] for none.",
+        examples=[["confidential/", "private/"]])
+    max_file_kb: int | None = Field(
+        default=None, ge=1, le=1024 * 1024,
+        description="Leave out files larger than this many kilobytes; null for the server's "
+                    "upload limit (FILE_MAX_SIZE). Omit it to keep the current limit.")
+
+    @field_validator("include", "exclude")
+    @classmethod
+    def check_patterns(cls, patterns: list[str] | None) -> list[str] | None:
+        return None if patterns is None else checked_patterns(patterns)
+
+
 class SourceResponse(BaseModel):
     id: str
     kind: SourceKind

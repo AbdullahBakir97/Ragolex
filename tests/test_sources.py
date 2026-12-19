@@ -512,3 +512,120 @@ def test_patterns_that_would_mislead_are_refused(client, patterns, message):
 
         assert response.status_code == 422
         assert message in response.text
+
+
+def test_patching_a_sources_exclusion_removes_files_at_once(client, sync, query):
+    source = client.post("/api/v1/projects/docs/sources", json={
+        "kind": "github", "url": GAME, "include": ["*.md"], "max_file_kb": 64,
+        "sync_interval_hours": 24}).json()
+    crawler = private_game(broken={"tree": False})
+    sync(crawler)
+    assert len(files(client)) == 2
+
+    response = client.patch(f"/api/v1/projects/docs/sources/{source['id']}",
+                            json={"exclude": ["private/"]})
+
+    assert response.status_code == 200, response.text
+    changed = response.json()
+    # Only the field given changed, and the source is due for a sync now.
+    assert (changed["include"], changed["exclude"], changed["max_file_kb"]) == (
+        ["*.md"], ["private/"], 64)
+    assert query(f"SELECT next_sync_at <= now() FROM sources WHERE id = '{source['id']}'") == [
+        (True,)]
+    assert query("SELECT action FROM audit_events WHERE action = 'source.updated'") == [
+        ("source.updated",)]
+    assert sync(crawler) == [True]  # due without asking for a sync
+    assert set(files(client)) == {f"{GAME}/blob/main/README.md"}
+
+
+def test_patching_keeps_omitted_fields_and_null_clears_the_size_limit(client, query):
+    source = client.post("/api/v1/projects/docs/sources", json={
+        "kind": "github", "url": GAME, "include": ["*.md"], "exclude": ["drafts/"],
+        "max_file_kb": 64}).json()
+
+    cleared = client.patch(f"/api/v1/projects/docs/sources/{source['id']}",
+                           json={"max_file_kb": None}).json()
+    emptied = client.patch(f"/api/v1/projects/docs/sources/{source['id']}",
+                           json={"include": []}).json()
+
+    assert (cleared["include"], cleared["exclude"], cleared["max_file_kb"]) == (
+        ["*.md"], ["drafts/"], None)
+    assert (emptied["include"], emptied["exclude"], emptied["max_file_kb"]) == (
+        [], ["drafts/"], None)
+
+
+def test_an_unchanged_patch_does_not_sync_again(client, sync, query):
+    source = client.post("/api/v1/projects/docs/sources", json={
+        "kind": "github", "url": GAME, "exclude": ["drafts/"]}).json()
+    sync(private_game(broken={"tree": False}))
+
+    response = client.patch(f"/api/v1/projects/docs/sources/{source['id']}",
+                            json={"exclude": ["drafts/"]})
+
+    assert response.status_code == 200
+    assert query(f"SELECT next_sync_at > now() FROM sources WHERE id = '{source['id']}'") == [
+        (True,)]
+
+
+@pytest.mark.parametrize(("body", "message"), [
+    ({"exclude": ["#notes"]}, "comment"),
+    ({"exclude": ["confidential/", "!confidential/public.md"]}, "cannot take a file back"),
+    ({"include": [""]}, "at least 1 character"),
+    ({"exclude": ["x"] * 51}, "at most 50"),
+    ({"max_file_kb": 0}, "greater than or equal to 1"),
+])
+def test_patched_patterns_are_checked_as_at_creation(client, body, message):
+    source = client.post("/api/v1/projects/docs/sources",
+                         json={"kind": "github", "url": GAME}).json()
+
+    response = client.patch(f"/api/v1/projects/docs/sources/{source['id']}", json=body)
+
+    assert response.status_code == 422
+    assert message in response.text
+
+
+def test_only_github_sources_take_patterns_and_unknown_sources_are_404(client):
+    website = add_source(client)
+
+    refused = client.patch(f"/api/v1/projects/docs/sources/{website['id']}",
+                           json={"exclude": ["private/"]})
+    missing = client.patch("/api/v1/projects/docs/sources/00000000-0000-0000-0000-000000000000",
+                           json={"exclude": ["private/"]})
+
+    assert refused.status_code == 422
+    assert refused.json()["signal"] == "source_patterns_not_allowed"
+    assert missing.status_code == 404
+
+
+class PatchingCrawler:
+    """A repository crawl during which someone widens the source's exclusion."""
+
+    removes_missing = True
+
+    def __init__(self, client, source_id):
+        self.client, self.source_id = client, source_id
+        self.exclusions = []
+
+    async def crawl(self, start_url, max_pages, access_token=None, options=None):
+        self.exclusions.append(options.exclude)
+        if len(self.exclusions) == 1:
+            response = self.client.patch(f"/api/v1/projects/docs/sources/{self.source_id}",
+                                         json={"exclude": ["private/"]})
+            assert response.status_code == 200
+        yield github_page("README.md", "# Game", "text/markdown")
+
+    def left_out(self, url, start_url, options):
+        return GitHubCrawler().left_out(url, start_url, options)
+
+    async def aclose(self):
+        pass
+
+
+def test_patterns_changed_during_a_sync_sync_again_at_once(client, sync):
+    source = client.post("/api/v1/projects/docs/sources", json={
+        "kind": "github", "url": GAME, "sync_interval_hours": 24}).json()
+    crawler = PatchingCrawler(client, source["id"])
+
+    # The first sync ran with the old patterns; the second, due at once, with the new.
+    assert sync(crawler, times=2) == [True, True]
+    assert crawler.exclusions == [(), ("private/",)]

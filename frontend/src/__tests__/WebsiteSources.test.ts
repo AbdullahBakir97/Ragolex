@@ -15,6 +15,9 @@ const SOURCE = {
   next_sync_at: "2999-01-01T00:00:00Z",
   last_error: null,
   tags: ["docs"],
+  include: [] as string[],
+  exclude: [] as string[],
+  max_file_kb: null as number | null,
   created_at: "2026-10-18T09:00:00Z",
 };
 
@@ -175,5 +178,50 @@ describe("WebsiteSources", () => {
     await wrapper.findAll("select")[0]!.setValue("notion");
     expect(wrapper.find(".no-connection").text()).toBe("Only an admin adds Notion and Google Drive sources.");
     expect(wrapper.find("button[type=submit]").attributes("disabled")).toBeDefined();
+  });
+
+  it("edits a repository's file patterns, one a line, and shows them", async () => {
+    const repository = {
+      ...SOURCE,
+      id: "s-2",
+      kind: "github",
+      url: "https://github.com/acme/game",
+      include: ["*.md"],
+      exclude: ["drafts/"],
+      max_file_kb: 64,
+    };
+    const changed = { ...repository, exclude: ["confidential", "private/"], max_file_kb: null };
+    const fetch = respond({ items: [repository] }, changed, { items: [changed] });
+    const wrapper = mount(WebsiteSources, { props: { project: "demo" } });
+    await flushPromises();
+    expect(wrapper.find(".patterns").text()).toBe("Keeps *.md · leaves out drafts/ · up to 64 KB");
+
+    await wrapper.findAll("button").find((b) => b.text() === "Files")!.trigger("click");
+    const [keep, leaveOut] = wrapper.findAll(".patterns-form textarea");
+    expect((keep!.element as HTMLTextAreaElement).value).toBe("*.md");
+    await leaveOut!.setValue("confidential\n\n  private/\n");
+    await wrapper.find(".patterns-form input[type=number]").setValue("");
+    await wrapper.find(".patterns-form").trigger("submit");
+    await flushPromises();
+
+    const [url, init] = calls(fetch)[1]!;
+    expect(url).toBe("/api/v1/projects/demo/sources/s-2");
+    expect(init.method).toBe("PATCH");
+    expect(JSON.parse(String(init.body))).toEqual({
+      include: ["*.md"],
+      exclude: ["confidential", "private/"],
+      max_file_kb: null,
+    });
+    expect(wrapper.find(".patterns-form").exists()).toBe(false);
+    expect(wrapper.find(".patterns").text()).toBe("Keeps *.md · leaves out confidential, private/");
+  });
+
+  it("offers file patterns for repositories only", async () => {
+    respond({ items: [SOURCE] });
+    const wrapper = mount(WebsiteSources, { props: { project: "demo" } });
+    await flushPromises();
+
+    expect(wrapper.findAll("button").some((b) => b.text() === "Files")).toBe(false);
+    expect(wrapper.find(".patterns").exists()).toBe(false);
   });
 });

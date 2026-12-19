@@ -2015,6 +2015,12 @@ class SqlSourceRepository:
         await self.session.execute(
             update(SourceRow).where(SourceRow.id == source_id).values(next_sync_at=func.now()))
 
+    async def set_patterns(self, source_id: str, *, include: Sequence[str],
+                           exclude: Sequence[str], max_file_kb: int | None) -> None:
+        await self.session.execute(
+            update(SourceRow).where(SourceRow.id == source_id)
+            .values(include=list(include), exclude=list(exclude), max_file_kb=max_file_kb))
+
     async def claim_due(self, lease_seconds: int) -> Source | None:
         # Sources sharing a connection sync one at a time, within the service's rate limit
         # (best effort: two workers claiming at the same moment may still overlap).

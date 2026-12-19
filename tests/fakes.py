@@ -1303,6 +1303,11 @@ class FakeSources:
     async def request_sync(self, source_id: str) -> None:
         self.by_id[source_id] = replace(self.by_id[source_id], next_sync_at=datetime.now(UTC))
 
+    async def set_patterns(self, source_id: str, *, include: Sequence[str],
+                           exclude: Sequence[str], max_file_kb: int | None) -> None:
+        self.by_id[source_id] = replace(self.by_id[source_id], include=tuple(include),
+                                        exclude=tuple(exclude), max_file_kb=max_file_kb)
+
     async def claim_due(self, lease_seconds: int) -> Source | None:
         now = datetime.now(UTC)
         busy = {self.by_id[i].connection_id for i in self.locked} - {None}
