@@ -21,6 +21,7 @@ from ragolex.api.schemas import (
     error_responses,
 )
 from ragolex.core.errors import ConversationNotFound, MessageNotFound, ProjectNotFound
+from ragolex.domain.file_metadata import source_location
 from ragolex.domain.models import (
     Conversation,
     ConversationMessage,
@@ -41,7 +42,10 @@ def _conversation(conversation: Conversation) -> dict:
 
 def _citations(citations: list[StoredCitation]) -> list[CitationResponse]:
     return [CitationResponse(number=c.number, file_id=c.file_key, chunk_index=c.chunk_index,
-                             page=c.page, section=c.section, score=c.score, text=c.text)
+                             page=c.page, section=c.section, score=c.score, text=c.text,
+                             date=c.date, row_key=c.row_key,
+                             location=source_location(c.file_key, {
+                                 "section": c.section, "row_key": c.row_key, "page": c.page}))
             for c in citations]
 
 

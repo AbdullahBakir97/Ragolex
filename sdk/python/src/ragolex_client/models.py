@@ -215,6 +215,8 @@ class CitationResponse(Model):
     score: float = Field(description='Cosine similarity to the question: 1 is the best match.')
     text: str
     date: str | None = Field(default=None, description='The source\'s date, from its metadata ("date"), when it has one; answers name it so a reader can tell new from old.')
+    row_key: str | None = Field(default=None, description='The table row the passage is, by its first cell (e.g. "U544"), with structure chunking; null otherwise.')
+    location: str | None = Field(default=None, description='Where to open the source: its file id, then its heading path, table row and page as far as known, e.g. "a16q20nzrtvj_decisions.md > Log > 2026 > row U544".')
 
 
 class ConnectionListResponse(Model):

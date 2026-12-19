@@ -103,6 +103,8 @@ def _source(number: int, hit: ScoredChunk) -> str:
         where.append(f"page {page}")
     if section := hit.chunk.metadata.get("section"):
         where.append(f"section {section}")
+    if row := hit.chunk.metadata.get("row_key"):
+        where.append(f"row {row}")
     if date := source_date(hit.chunk.metadata):
         where.append(f"date {date}")
     if isinstance(status := hit.chunk.metadata.get("status"), str) and status:

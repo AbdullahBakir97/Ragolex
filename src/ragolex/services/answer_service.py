@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from ragolex.core.errors import ConversationNotFound, ProjectNotFound
 from ragolex.core.metrics import ANSWERS, LLM_COST, LLM_TOKENS
 from ragolex.core.tracing import annotate, end_span, span, start_span
+from ragolex.domain.file_metadata import source_date
 from ragolex.domain.llm import LLM, Message, TokenPrices, TokenUsage
 from ragolex.domain.models import (
     AnswerRecord,
@@ -112,7 +113,7 @@ class AnswerService:
                  prices: TokenPrices | None = None, prompt: AnswerPrompt = ANSWER_PROMPT,
                  condense_prompt: CondensePrompt = CONDENSE_PROMPT,
                  research_prompt: ResearchPrompt = RESEARCH_PROMPT, max_research_steps: int = 3,
-                 limits: LimitService | None = None):
+                 limits: LimitService | None = None, context_tokens: int = 0):
         self.search = search
         self.llm = llm
         self.uow = uow
@@ -124,6 +125,8 @@ class AnswerService:
         self.max_research_steps = max_research_steps
         # Sends the tenant's budget alerts as answers cost money.
         self.limits = limits
+        # The most tokens of sources the model is given; 0 is no limit.
+        self.context_tokens = context_tokens
 
     async def ask(self, project_name: str, question: str, top_k: int,
                   min_score: float | None = None, conversation_id: str | None = None,
@@ -192,6 +195,7 @@ class AnswerService:
         else:
             sources = await self.search.search(project_name, search_question, top_k=top_k,
                                                min_score=min_score, filters=filters)
+        sources = within_budget(sources, self.context_tokens)
         return Prepared(project=project, question=question, search_question=search_question,
                         sources=sources, conversation=conversation, history=history, usage=usage,
                         research=research)
@@ -360,12 +364,42 @@ def _add(first: TokenUsage | None, second: TokenUsage | None) -> TokenUsage | No
                       output_tokens=first.output_tokens + second.output_tokens)
 
 
+# Characters per token when the model's tokenizer is not at hand: about right for
+# English prose and code, and on the safe side for most other text.
+CHARACTERS_PER_TOKEN = 4
+
+
+def within_budget(sources: list[ScoredChunk], tokens: int) -> list[ScoredChunk]:
+    """The best sources whose text fits in ``tokens`` (estimated); every one when 0.
+
+    At least the best source is kept, so a small budget never leaves a found
+    answer unanswered; the others follow in order while they fit.
+    """
+    if tokens <= 0 or not sources:
+        return sources
+    budget = tokens * CHARACTERS_PER_TOKEN
+    kept = [sources[0]]
+    used = len(sources[0].chunk.text)
+    for source in sources[1:]:
+        used += len(source.chunk.text)
+        if used > budget:
+            break
+        kept.append(source)
+    return kept
+
+
 def _stored(citation: Citation) -> StoredCitation:
     source = citation.source
     return StoredCitation(number=citation.number, file_key=source.file_key,
                           chunk_index=source.chunk.index, page=source.chunk.metadata.get("page"),
                           section=source.chunk.metadata.get("section"),
-                          score=source.score, text=source.chunk.text)
+                          score=source.score, text=source.chunk.text,
+                          row_key=_text_or_none(source.chunk.metadata.get("row_key")),
+                          date=source_date(source.chunk.metadata))
+
+
+def _text_or_none(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
 
 
 def _title(question: str) -> str:

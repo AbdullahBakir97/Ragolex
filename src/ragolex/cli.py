@@ -41,7 +41,7 @@ from ragolex.evaluation.report import (
     diff_reports,
 )
 from ragolex.evaluation.tuning import Trial, grid, rank
-from ragolex.llm.factory import create_llm
+from ragolex.llm.factory import create_ask_llm, create_llm
 from ragolex.loaders.registry import default_loader_registry
 from ragolex.ocr.factory import create_ocr
 from ragolex.persistence.database import (
@@ -255,9 +255,10 @@ async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -
     if embedder is None:
         raise _Failure("No embedding model is configured: set OPENAI_API_KEY, or "
                        "EMBEDDING_BASE_URL for an OpenAI-compatible server such as Ollama.")
-    llm = judge = None
+    llm = judge = ask_llm = None
     if args.answers:
         llm = create_llm(settings)
+        ask_llm = create_ask_llm(settings)
         if llm is None:
             await embedder.aclose()
             raise _Failure("--answers needs a language model: set OPENAI_API_KEY, or "
@@ -303,9 +304,10 @@ async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -
                 answers = None
                 if llm is not None and judge is not None:
                     answers = AnswerSettings(
-                        answers=AnswerService(search=search, llm=llm, uow=uow,
+                        answers=AnswerService(search=search, llm=ask_llm or llm, uow=uow,
                                               min_score=parameters["min_score"],
-                                              prices=settings.llm_prices),
+                                              prices=settings.llm_prices,
+                                              context_tokens=settings.LLM_ASK_CONTEXT_TOKENS),
                         judge=judge, min_score=parameters["min_score"],
                         # Another judge model has prices of its own, which are not configured.
                         judge_prices=None if args.judge_model else settings.llm_prices)
@@ -316,7 +318,7 @@ async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -
         raise _Failure(str(exc)) from exc
     finally:
         await embedder.aclose()
-        for model in (llm, judge, reranker):
+        for model in (llm, judge, ask_llm, reranker):
             if model is not None:
                 await model.aclose()
         await engine.dispose()
@@ -325,7 +327,8 @@ async def _run(settings: Settings, args: argparse.Namespace, dataset: Dataset) -
                           chunks=run.chunks, seconds=run.seconds, version=settings.APP_VERSION)
     if answers is not None:
         add_answers(report, run.answers, parameters={
-            "llm_model": settings.LLM_MODEL, "judge_model": answers.judge.model,
+            "llm_model": settings.LLM_ASK_MODEL or settings.LLM_MODEL,
+            "judge_model": answers.judge.model,
             "answer_prompt": answers.answers.prompt.version,
             "judge_prompt": answers.judge_prompt.version,
         }, usage={"answers": _usage(run.answer_usage), "judge": _usage(run.judge_usage)})

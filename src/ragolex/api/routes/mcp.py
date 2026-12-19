@@ -60,9 +60,11 @@ async def mcp_endpoint(request: Request, principal: CountedPrincipalDep, uow: Un
         if name == "search":
             return search
         await limits.check_answers(principal.tenant_id)
-        return AnswerService(search=search, llm=get_llm(request), uow=uow,
-                             min_score=settings.ANSWER_MIN_SCORE, prices=settings.llm_prices,
-                             limits=limits)
+        return AnswerService(search=search,
+                             llm=getattr(request.app.state, "ask_llm", None) or get_llm(request),
+                             uow=uow, min_score=settings.ANSWER_MIN_SCORE,
+                             prices=settings.llm_prices, limits=limits,
+                             context_tokens=settings.LLM_ASK_CONTEXT_TOKENS)
 
     box = mcp.Toolbox(principal, services)
     if isinstance(message, list):  # A batch, from clients of older protocol versions.

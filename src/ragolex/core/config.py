@@ -87,6 +87,22 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "gpt-4.1-mini"
     LLM_MAX_TOKENS: int = Field(default=1024, gt=0, le=100_000,
                                 description="Most tokens the model may write per answer")
+    # Answers (ask, conversations, widgets, bots, the MCP ask tool) may use
+    # another model than study material and the rest: empty settings fall
+    # back to the LLM_* ones above.
+    LLM_ASK_MODEL: str = Field(
+        default="", description="The model that answers questions; empty uses LLM_MODEL")
+    LLM_ASK_BASE_URL: str | None = Field(
+        default=None, description="Its OpenAI-compatible server; empty uses LLM_BASE_URL")
+    LLM_ASK_MAX_TOKENS: int | None = Field(
+        default=None, gt=0, le=100_000,
+        description="Most tokens it may write per answer; empty uses LLM_MAX_TOKENS")
+    LLM_ASK_CONTEXT_TOKENS: int = Field(
+        default=0, ge=0, le=1_000_000,
+        description="Most tokens of sources given to it per answer, counted as 4 characters a "
+                    "token: the best sources first, at least one; 0 gives every source found. "
+                    "Keep it, with the question and the answer, within the model's context "
+                    "size (for Ollama, num_ctx)")
     LLM_TEMPERATURE: float | None = Field(
         default=None, ge=0, le=2, description="Sampling temperature; empty uses the model's default")
     LLM_STREAM_USAGE: bool = Field(
@@ -284,13 +300,14 @@ class Settings(BaseSettings):
         parse_keys(value)
         return value
 
-    @field_validator("EMBEDDING_BASE_URL", "LLM_BASE_URL", "RERANK_BASE_URL")
+    @field_validator("EMBEDDING_BASE_URL", "LLM_BASE_URL", "RERANK_BASE_URL",
+                     "LLM_ASK_BASE_URL")
     @classmethod
     def empty_base_url_means_default(cls, url: str | None) -> str | None:
         return url or None
 
     @field_validator("LLM_TEMPERATURE", "LLM_INPUT_PRICE_PER_MILLION",
-                     "LLM_OUTPUT_PRICE_PER_MILLION", mode="before")
+                     "LLM_OUTPUT_PRICE_PER_MILLION", "LLM_ASK_MAX_TOKENS", mode="before")
     @classmethod
     def empty_number_means_unset(cls, value: Any) -> Any:
         return None if value == "" else value
@@ -304,6 +321,11 @@ class Settings(BaseSettings):
     def llm_configured(self) -> bool:
         """Whether there is an API key, or a server that may not need one."""
         return bool(self.OPENAI_API_KEY or self.LLM_BASE_URL)
+
+    @property
+    def ask_llm_separate(self) -> bool:
+        """Whether answers use another model, server or length than LLM_* set."""
+        return bool(self.LLM_ASK_MODEL or self.LLM_ASK_BASE_URL or self.LLM_ASK_MAX_TOKENS)
 
     @property
     def llm_prices(self) -> TokenPrices | None:
