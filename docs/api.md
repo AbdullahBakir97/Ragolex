@@ -920,7 +920,7 @@ Webhooks reach only public addresses: an address on this server's network (`loca
 | Argument | Keeps |
 |---|---|
 | `tags` | Files with at least one of these [tags](#tags-and-collections) |
-| `file_ids` | These files, by their ids from `list_files` |
+| `file_ids` | These files, by file id: the `file_id` that `list_files` and `find` return (such as `a16q20nzrtvj_policies.pdf`), not the file's name |
 | `metadata` | Passages whose [metadata](#file-metadata) has these values: the file's (`{"kind": "decision", "status": "active"}`) or the chunk's (`{"row_key": "U544"}`, `{"section": "Setup > Install"}`) |
 | `max_per_file` | At most this many passages from one file (1–20) |
 | `exclude_status`, `demote_status` | Leave out, or rank lower, passages by their metadata `status`, e.g. `["superseded", "done"]` ([Recency and supersession](#recency-and-supersession)) |
@@ -1064,6 +1064,7 @@ Records that have been replaced or finished, such as a superseded decision or a 
 
 - `exclude_status` leaves out the chunks with one of those statuses.
 - `demote_status` keeps them, but ranks them lower. Each result scores `1 / (60 + its rank)`, as in rank fusion, times `SEARCH_DEMOTE_FACTOR` (`0.5`) for a demoted one; with `0.5`, a superseded record found first falls behind about 60 others, while a small factor such as `0.9` only breaks near ties. More results are fetched to choose from (three per one wanted, up to 100).
+- Statuses match whatever their case: `superseded` also matches a file whose status is `Superseded` or `SUPERSEDED`.
 - The server's `SEARCH_EXCLUDE_STATUSES` and `SEARCH_DEMOTE_STATUSES` (comma-separated, empty by default) apply to every search, answer and MCP tool that does not say otherwise; `[]` in a request turns them off for it.
 
 Answers show each source's date: the model sees each source's `date` and `status` (from its metadata) beside its text, the [citations](#ask-a-question) carry the `date`, and the MCP tools print both, so a reader can tell the current record from an old one.

@@ -185,14 +185,14 @@ class SearchFiltersRequest(BaseModel):
                                      description="At most this many results from one file.")
     exclude_status: list[Annotated[str, Field(max_length=64)]] | None = Field(
         default=None, max_length=20,
-        description="Leave out chunks whose metadata status is one of these, e.g. "
-                    "[\"superseded\"]; [] leaves none out. Left out: the server's "
+        description="Leave out chunks whose metadata status is one of these, whatever its "
+                    "case, e.g. [\"superseded\"]; [] leaves none out. Left out: the server's "
                     "SEARCH_EXCLUDE_STATUSES.")
     demote_status: list[Annotated[str, Field(max_length=64)]] | None = Field(
         default=None, max_length=20,
-        description="Rank chunks whose metadata status is one of these lower, e.g. "
-                    "[\"superseded\", \"done\"]; [] demotes none. Left out: the server's "
-                    "SEARCH_DEMOTE_STATUSES.")
+        description="Rank chunks whose metadata status is one of these lower, whatever its "
+                    "case, e.g. [\"superseded\", \"done\"]; [] demotes none. Left out: the "
+                    "server's SEARCH_DEMOTE_STATUSES.")
 
     @model_validator(mode="after")
     def check_ranges(self) -> "SearchFiltersRequest":

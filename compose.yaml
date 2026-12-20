@@ -109,9 +109,11 @@ services:
     # A reranking model served by Hugging Face's text-embeddings-inference, on
     # the CPU, for RERANK_BASE_URL=http://reranker with RERANK_API=tei. Started
     # only with --profile rerank. It downloads RERANK_MODEL_ID on its first start
-    # (bge-reranker-base: about 1.1 GB, kept in the reranker-models volume) and
-    # needs about 1.5 GB of memory. Its port is published on this computer only,
-    # for an API run outside Docker.
+    # (kept in the reranker-models volume). With bge-reranker-base it needs about
+    # 2.6 GB of memory and takes about 1.7 s per search of 20 passages on 4 CPUs
+    # (see docs/configuration.md, "Reranking on the CPU", for how this was
+    # measured). Its port is published on this computer only, for an API run
+    # outside Docker.
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.9.3
     profiles: ["rerank"]
     command: ["--model-id", "${RERANK_MODEL_ID:-BAAI/bge-reranker-base}", "--port", "80"]

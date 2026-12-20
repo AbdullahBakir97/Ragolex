@@ -192,3 +192,12 @@ def test_tools_are_offered_as_function_schemas(client):
         "name": "ask", "description": schemas[5]["function"]["description"],
         "parameters": rpc(client, "tools/list").json()["result"]["tools"][5]["inputSchema"]}}
 
+
+
+def test_the_file_ids_filter_says_its_ids_are_file_ids_from_list_files_and_find():
+    from ragolex.api.mcp import TOOLS
+
+    for tool in (t for t in TOOLS if t.name in ("search_knowledge", "ask")):
+        description = tool.input_schema["properties"]["file_ids"]["description"]
+        assert "file id" in description and "list_files" in description
+        assert "find" in description and "not the file's name" in description

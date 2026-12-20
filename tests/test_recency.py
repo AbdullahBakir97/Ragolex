@@ -140,3 +140,25 @@ def test_the_server_default_leaves_superseded_records_out(client, embedder, monk
 
     assert [r["file_id"] for r in default["results"]] == [new]
     assert len(overridden["results"]) == 2
+
+
+def test_demoted_statuses_match_whatever_their_case():
+    hits = [ScoredChunk(file_key="f", chunk=Chunk(i, f"t{i}", meta), score=1.0)
+            for i, meta in enumerate([{"status": "Superseded"}, {}, {"status": True}])]
+
+    assert [h.chunk.index for h in _demote(hits, ["superseded"], 0.5)] == [1, 2, 0]
+    assert [h.chunk.index for h in _demote(hits, ["SUPERSEDED", "TRUE"], 0.5)] == [1, 0, 2]
+
+
+@pytest.mark.parametrize("asked", ["superseded", "Superseded", "SUPERSEDED"])
+def test_excluded_statuses_match_whatever_their_case(client, embedder, asked):
+    old = upload(client, "Vectors live in Qdrant.", {"id": "U1", "status": "Superseded"})
+    new = upload(client, "Vectors live in pgvector.", {"id": "U2", "status": "active"})
+
+    found = client.post("/api/v1/search/demo", json={
+        "query": "Where do vectors live?", "filters": {"exclude_status": [asked]}}).json()
+    demoted = client.post("/api/v1/search/demo", json={
+        "query": "Vectors live in Qdrant", "filters": {"demote_status": [asked]}}).json()
+
+    assert [r["file_id"] for r in found["results"]] == [new]
+    assert [r["file_id"] for r in demoted["results"]] == [new, old]
