@@ -95,6 +95,9 @@ class WebsiteCrawler:
 
     removes_missing = True
 
+    def left_out(self, url: str, start_url: str, options: CrawlOptions) -> bool:
+        return False  # No file patterns for this kind.
+
     def __init__(self, *, allow_private: bool = False, timeout_seconds: float = 15.0,
                  delay_seconds: float = 0.5, max_bytes: int = 10 * 1024 * 1024,
                  http_client: httpx2.AsyncClient | None = None):

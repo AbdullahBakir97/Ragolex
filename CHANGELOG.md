@@ -4,6 +4,10 @@ Notable changes to Ragolex, newest first. The API's promises are in [docs/versio
 
 ## Unreleased
 
+### Security
+
+- **Exclude patterns no longer fail open.** A `github` source's `exclude` patterns were said to work as `.gitignore` writes them, but did not: `confidential` left out only a *file* of that name, so `confidential/plan.md` was synced; `private/` matched only at the repository's root, so `docs/private/salaries.md` was synced; and `secrets*` did not cover `secrets/keys.md`. Patterns, `include` as well as `exclude`, now follow git's rules exactly: a pattern with no slash or only a trailing one matches at any depth, a slash at the start or in the middle anchors it to the root, a trailing slash matches folders only, and a matched folder covers everything under it. `!` negation follows git too, and a `!` that git would ignore, or a pattern that matches nothing, is refused with `422`. A file an exclusion covers is now deleted at the next sync even when the crawl fails. Paths are still matched before anything is fetched. See [Code, data and private folders from a repository](docs/api.md#code-data-and-private-folders-from-a-repository).
+
 ### Added
 
 - **Embedding task prefixes.** `EMBEDDING_QUERY_PREFIX` and `EMBEDDING_DOCUMENT_PREFIX` (both empty by default) are put before queries and chunks when they are embedded, for models trained with them, such as `nomic-embed-text` (`"search_query: "`, `"search_document: "`), e5 and bge. See [Task prefixes](docs/configuration.md#task-prefixes).
@@ -32,4 +36,5 @@ Notable changes to Ragolex, newest first. The API's promises are in [docs/versio
 - Migration `0030` adds `projects.chunking` (`size` for every existing project) and `files.chunking` (empty: the file follows its project). Nothing is cut again until you process files again.
 - Migration `0031` adds `files.metadata` (empty for existing files).
 - Migration `0032` adds `sources.include`, `sources.exclude` (empty for existing sources, which keep what they kept) and `sources.max_file_kb`. `FILE_ALLOWED_TYPES` now lists the data and script types; an `.env` that sets it keeps its own list.
+- **Exclude patterns (security):** matching is wider now, as `.gitignore`'s is, so files that earlier syncs fetched may now be excluded; the next sync of each `github` source deletes them from the project, with their chunks. Sync each such source now (`POST /api/v1/projects/{project_id}/sources/{source_id}/sync`) rather than wait for its interval. Read your patterns again with git's rules in mind: `include` patterns can keep more than before too (`docs` now keeps every file under a `docs` folder). Patterns already stored keep working as git reads them; the `422` checks apply when patterns are given.
 - **Docker ports:** after upgrading, the stack is reachable from this computer only. A server whose reverse proxy runs on another host, or clients that reach the API over the network, need `PUBLISH_ADDRESS=0.0.0.0` (and `AUTH_ENABLED=true`) in `.env`.

@@ -19,7 +19,7 @@ pytest --cov
 
 `mypy` checks the types of everything in `src/`, the bodies of untyped functions included; the repositories are typed as their interfaces, so a SQL repository that drifts from its interface fails here as well as in `tests/test_repository_contracts.py`. `pytest --cov` measures line and branch coverage and fails below 95% (`fail_under` in `pyproject.toml`); without `--cov`, tests run without measuring.
 
-Tests use temporary directories, their own settings and the `ragolex_test` database, which they create on the same server when it is missing (set `TEST_DATABASE_URL` to use another one), so they need no `.env` file and never write to `assets/` or the development database. Embeddings and answers come from deterministic fakes, so the tests need no API key or network.
+Tests need PostgreSQL 16 with pgvector 0.8 or newer: the search tests set `hnsw.iterative_scan`, which older pgvector does not have (the `pgvector/pgvector:pg16` image in `compose.yaml` has it). They use temporary directories, their own settings and the `ragolex_test` database, which they create on the same server when it is missing (set `TEST_DATABASE_URL` to use another one), so they need no `.env` file and never write to `assets/` or the development database. Embeddings and answers come from deterministic fakes, so the tests need no API key or network.
 
 ## Web app
 

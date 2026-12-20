@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import httpx2
 
@@ -14,7 +14,7 @@ from ragolex.core.errors import CrawlFailed
 from ragolex.domain.crawler import CrawledPage, CrawlOptions, UnreachablePage
 from ragolex.domain.file_metadata import front_matter
 from ragolex.domain.file_types import CODE_TYPES, DATA_TYPES
-from ragolex.domain.globs import matches_any
+from ragolex.domain.globs import matches
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,31 @@ def parse_repository(url: str) -> Repository | None:
                       (match["path"] or "").strip("/"))
 
 
+def page_path(url: str, start_url: str) -> str | None:
+    """The repository path of a page this crawler stored from ``start_url``; None if not one.
+
+    Pages are at ``https://github.com/<owner>/<repo>/blob/<ref>/<path>``.
+    The source's address names the branch when it is not the default one;
+    otherwise the default branch is taken to be one name (``main``), as
+    a default branch with a slash in it is not looked up here.
+    """
+    repository = parse_repository(start_url)
+    if repository is None:
+        return None
+    prefix = f"https://github.com/{repository.owner}/{repository.repo}/blob/"
+    if not url.startswith(prefix):
+        return None
+    rest = url.removeprefix(prefix)
+    if repository.ref:
+        ref = f"{quote(repository.ref)}/"
+        if not rest.startswith(ref):
+            return None
+        rest = rest.removeprefix(ref)
+    else:
+        _, _, rest = rest.partition("/")
+    return unquote(rest) or None
+
+
 class GitHubCrawler:
     """The documents of a repository (or one folder of it) at a branch or tag.
 
@@ -64,6 +89,10 @@ class GitHubCrawler:
     """
 
     removes_missing = True
+
+    def left_out(self, url: str, start_url: str, options: CrawlOptions) -> bool:
+        path = page_path(url, start_url)
+        return path is not None and matches(path, options.exclude)
 
     def __init__(self, *, token: str | None = None, api_url: str = "https://api.github.com",
                  timeout_seconds: float = 15.0, max_bytes: int = 10 * 1024 * 1024,
@@ -159,12 +188,12 @@ def _documents(tree: list[dict], folder: str, max_bytes: int,
         parts = PurePosixPath(path).parts
         if any(part.startswith(".") or part in SKIPPED_FOLDERS for part in parts[:-1]):
             continue
-        if matches_any(path, options.exclude):
+        if matches(path, options.exclude):
             continue
         suffix = PurePosixPath(path).suffix.lower()
         if options.include:
             media_type = (INCLUDABLE_TYPES.get(suffix)
-                          if matches_any(path, options.include) else None)
+                          if matches(path, options.include) else None)
         else:
             media_type = DOCUMENT_TYPES.get(suffix)
         if media_type is None or entry.get("size", 0) > max_bytes:

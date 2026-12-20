@@ -4,7 +4,9 @@ import asyncio
 
 import httpx2
 import pytest
+from sqlalchemy import text as sql_text
 
+from ragolex.connectors.github import GitHubCrawler
 from ragolex.connectors.website import Scope, WebsiteCrawler, normalize
 from ragolex.core.config import get_settings
 from ragolex.core.errors import CrawlFailed
@@ -180,6 +182,9 @@ class ScriptedCrawler:
             raise crawl
         for item in crawl:
             yield item
+
+    def left_out(self, url, start_url, options):
+        return False
 
     async def aclose(self):
         pass
@@ -441,3 +446,69 @@ def test_file_patterns_are_only_for_github_sources(client):
 
     assert response.status_code == 422
     assert "github" in response.text
+
+
+def private_game(*, broken):
+    """A repository with a private folder, read by the real crawler; ``broken`` fails its tree."""
+    tree = {"tree": [{"path": path, "type": "blob", "size": 10}
+                     for path in ["README.md", "docs/private/salaries.md"]]}
+
+    def handler(request):
+        path = request.url.path
+        if path == "/repos/acme/game":
+            return httpx2.Response(200, json={"default_branch": "main"})
+        if path == "/repos/acme/game/git/trees/main":
+            return httpx2.Response(500) if broken["tree"] else httpx2.Response(200, json=tree)
+        return httpx2.Response(200, content=f"# {path}".encode())
+
+    return GitHubCrawler(http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(handler)))
+
+
+def set_exclude(db, source_id, patterns):
+    """Widen a source's exclusion in the database, as an older install's source would be."""
+    async def run():
+        engine = create_engine(db)
+        try:
+            async with engine.begin() as connection:
+                await connection.execute(sql_text(
+                    "UPDATE sources SET exclude = :patterns WHERE id = :id"),
+                    {"patterns": patterns, "id": source_id})
+        finally:
+            await engine.dispose()
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("crawl_fails", [False, True])
+def test_a_wider_exclusion_removes_files_already_indexed(client, sync, db, crawl_fails):
+    source = client.post("/api/v1/projects/docs/sources",
+                         json={"kind": "github", "url": GAME}).json()
+    broken = {"tree": False}
+    crawler = private_game(broken=broken)
+    sync(crawler)
+    private = f"{GAME}/blob/main/docs/private/salaries.md"
+    assert set(files(client)) == {f"{GAME}/blob/main/README.md", private}
+
+    set_exclude(db, source["id"], ["private/"])
+    broken["tree"] = crawl_fails
+    client.post(f"/api/v1/projects/docs/sources/{source['id']}/sync")
+    sync(crawler)
+
+    # The excluded file left the project even when the crawl failed; the rest
+    # stays until a complete crawl shows it is gone.
+    assert set(files(client)) == {f"{GAME}/blob/main/README.md"}
+    synced = client.get(f"/api/v1/projects/docs/sources/{source['id']}").json()
+    assert (synced["last_error"] is not None) is crawl_fails
+
+
+@pytest.mark.parametrize(("patterns", "message"), [
+    (["#notes"], "comment"),
+    (["!"], "matches nothing"),
+    (["confidential/", "!confidential/public.md"], "cannot take a file back"),
+])
+def test_patterns_that_would_mislead_are_refused(client, patterns, message):
+    for field in ("include", "exclude"):
+        response = client.post("/api/v1/projects/docs/sources",
+                               json={"kind": "github", "url": GAME, field: patterns})
+
+        assert response.status_code == 422
+        assert message in response.text
