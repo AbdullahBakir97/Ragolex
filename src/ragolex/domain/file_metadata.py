@@ -9,12 +9,16 @@ keys are reserved, so a file's metadata never hides them.
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 MAX_KEYS = 32
 MAX_VALUE_LENGTH = 1000
 MAX_JSON_BYTES = 8192
+# Front matter read at most: more than metadata holds, so what is left out can be named.
+MAX_FRONT_MATTER_KEYS = 256
+# Names the keys fit_metadata had to leave out, comma-separated.
+LEFT_OUT_KEY = "metadata_left_out"
 KEY = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,63}$")
 # Set by loaders and chunkers on each chunk; a file's metadata may not use them.
 RESERVED_KEYS = frozenset({"source", "section", "page", "title", "language", "ocr", "record",
@@ -57,6 +61,42 @@ def clean_metadata(value: Any) -> dict[str, Scalar]:
     return cleaned
 
 
+def fit_metadata(value: Mapping[str, Any],
+                 first: Sequence[str] = ()) -> tuple[dict[str, Scalar], list[str]]:
+    """As much of ``value`` as metadata holds, and the keys left out, in order.
+
+    The keys in ``first`` come first, then the others in their order, each
+    kept while the whole stays within the limits; a key that is not
+    acceptable, or does not fit, is left out. Unless all fit, the result
+    names the keys left out under ``LEFT_OUT_KEY``, so a reader sees the
+    metadata is incomplete.
+    """
+    try:
+        return clean_metadata(value), []
+    except MetadataError:
+        pass
+    ordered = [key for key in first if key in value] + [key for key in value if key not in first]
+    kept: dict[str, Scalar] = {}
+    left_out: list[str] = []
+    # Room for the list of what was left out: one key and its longest value.
+    room_keys = MAX_KEYS - 1
+    room_bytes = MAX_JSON_BYTES - MAX_VALUE_LENGTH - len(LEFT_OUT_KEY) - 16
+    for key in ordered:
+        try:
+            item = clean_metadata({key: value[key]})[key]
+        except MetadataError:
+            left_out.append(str(key))
+            continue
+        candidate = {**kept, key: item}
+        if len(candidate) > room_keys or len(json.dumps(candidate).encode()) > room_bytes:
+            left_out.append(key)
+            continue
+        kept = candidate
+    if left_out:
+        kept[LEFT_OUT_KEY] = ", ".join(left_out)[:MAX_VALUE_LENGTH]
+    return kept, left_out
+
+
 _FRONT_MATTER_LINE = re.compile(r"^([A-Za-z][A-Za-z0-9_.-]{0,63})[ \t]*:[ \t]*(.*?)[ \t]*$")
 
 
@@ -66,6 +106,9 @@ def front_matter(text: str) -> dict[str, Scalar]:
     Values are text (quotes removed), numbers, true, false or null; lists,
     nested maps, reserved keys and anything else not fit for metadata are
     left out, so a file's own front matter never makes it unacceptable.
+    More keys than metadata holds may be returned (up to
+    ``MAX_FRONT_MATTER_KEYS``): fit_metadata keeps what fits and names the
+    rest.
     """
     lines = text.lstrip("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
@@ -75,7 +118,8 @@ def front_matter(text: str) -> dict[str, Scalar]:
         if line.strip() in ("---", "..."):
             break
         match = _FRONT_MATTER_LINE.match(line)
-        if match is None or match[1] in RESERVED_KEYS or len(found) >= MAX_KEYS:
+        if (match is None or match[1] in RESERVED_KEYS
+                or len(found) >= MAX_FRONT_MATTER_KEYS):
             continue
         value = _scalar(match[2])
         if value is not _SKIP and not (isinstance(value, str) and len(value) > MAX_VALUE_LENGTH):

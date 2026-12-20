@@ -16,7 +16,7 @@ from ragolex.core.log_context import log_context
 from ragolex.core.metrics import SOURCE_PAGES, SOURCE_SYNCS
 from ragolex.domain.chunking import DEFAULT_CHUNK_SIZE, DEFAULT_OVERLAP_SIZE
 from ragolex.domain.crawler import Crawler, CrawlOptions, UnreachablePage
-from ragolex.domain.file_metadata import MetadataError, clean_metadata
+from ragolex.domain.file_metadata import fit_metadata
 from ragolex.domain.file_types import CONTENT_TYPES
 from ragolex.domain.malware_scanner import MalwareScanner
 from ragolex.domain.models import Limits, Source, SourcePage
@@ -52,15 +52,24 @@ def page_file_name(url: str, content_type: str) -> str:
     return stem if stem.endswith(extension) else stem + extension
 
 
+# Where a page is, kept first when its metadata is too large to keep whole.
+LOCATION_KEYS = ("repository", "path")
+
+
 def _page_metadata(url: str, metadata: Mapping[str, Any] | None) -> dict[str, Any] | None:
-    """The metadata a crawler found for a page, if it is acceptable; None otherwise."""
+    """The metadata a crawler found for a page, as much of it as metadata holds.
+
+    Where the page is comes first, then the rest in order (front matter,
+    say) up to the limits; the keys left out are named in the metadata
+    (``metadata_left_out``) and in the log.
+    """
     if not metadata:
         return None
-    try:
-        return clean_metadata(metadata)
-    except MetadataError as exc:
-        logger.warning("The metadata of %s is left out: %s", url, exc)
-        return None
+    kept, left_out = fit_metadata(metadata, first=LOCATION_KEYS)
+    if left_out:
+        logger.warning("%d metadata keys of %s are left out: %s", len(left_out), url,
+                       ", ".join(left_out))
+    return kept or None
 
 
 class BytesStream:

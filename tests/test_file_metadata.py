@@ -2,7 +2,13 @@
 
 import pytest
 
-from ragolex.domain.file_metadata import MetadataError, clean_metadata, front_matter
+from ragolex.domain.file_metadata import (
+    LEFT_OUT_KEY,
+    MetadataError,
+    clean_metadata,
+    fit_metadata,
+    front_matter,
+)
 
 
 def test_plain_values_are_kept_and_json_text_is_read():
@@ -55,3 +61,40 @@ def test_front_matter_gives_its_plain_values():
 @pytest.mark.parametrize("text", ["# No front matter\n", "---\nid: U1\nnever closed\n", ""])
 def test_no_front_matter_gives_nothing(text):
     assert front_matter(text) == {}
+
+
+def test_metadata_that_fits_is_kept_whole():
+    value = {f"k{n}": n for n in range(32)}
+
+    assert fit_metadata(value, first=("k31",)) == (value, [])
+
+
+def test_too_many_keys_keep_the_first_ones_then_the_rest_in_order():
+    value = {**{f"key{n:02d}": "x" for n in range(1, 41)}, "repository": "acme/game",
+             "path": "docs/card.md"}
+
+    kept, left_out = fit_metadata(value, first=("repository", "path"))
+
+    assert list(kept)[:2] == ["repository", "path"]
+    assert list(kept)[2:31] == [f"key{n:02d}" for n in range(1, 30)]
+    assert left_out == [f"key{n:02d}" for n in range(30, 41)]
+    assert kept[LEFT_OUT_KEY] == ", ".join(left_out)
+    assert clean_metadata(kept) == kept
+
+
+def test_metadata_too_large_in_bytes_and_unacceptable_keys_are_left_out():
+    value = {"path": "a.md", "bad key": 1, "section": "x", "nested": [1],
+             **{f"long{n}": "y" * 900 for n in range(12)}}
+
+    kept, left_out = fit_metadata(value, first=("path",))
+
+    assert kept["path"] == "a.md"
+    assert left_out[:3] == ["bad key", "section", "nested"]
+    assert any(key.startswith("long") for key in left_out)
+    assert clean_metadata(kept) == kept
+
+
+def test_front_matter_is_read_past_the_key_limit_so_what_is_left_out_can_be_named():
+    text = "---\n" + "".join(f"key{n}: {n}\n" for n in range(40)) + "---\n# Body\n"
+
+    assert len(front_matter(text)) == 40

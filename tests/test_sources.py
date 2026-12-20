@@ -385,19 +385,20 @@ def test_an_unknown_source_is_not_found(client):
     assert client.post(f"/api/v1/projects/docs/sources/{missing}/sync").status_code == 404
 
 
-def test_a_pages_metadata_from_its_crawler_is_kept_unless_unacceptable(client, sync):
+def test_a_pages_metadata_from_its_crawler_is_kept_as_far_as_acceptable(client, sync):
     add_source(client)
 
     sync(ScriptedCrawler([
         CrawledPage(url=f"{SITE}/guide/", content_type="text/html", body=html("Welcome"),
                     metadata={"path": "guide/index.html", "kind": "guide"}),
         CrawledPage(url=f"{SITE}/guide/bad", content_type="text/html", body=html("Bad"),
-                    metadata={"section": "reserved"})]))
+                    metadata={"section": "reserved", "kind": "guide"})]))
 
     listed = {f["original_name"]: f["metadata"]
               for f in client.get("/api/v1/projects/docs/files").json()["items"]}
+    # The unacceptable key is left out, and named, rather than all of it.
     assert listed == {f"{SITE}/guide/": {"path": "guide/index.html", "kind": "guide"},
-                      f"{SITE}/guide/bad": {}}
+                      f"{SITE}/guide/bad": {"kind": "guide", "metadata_left_out": "section"}}
 
 
 GAME = "https://github.com/acme/game"
@@ -629,3 +630,22 @@ def test_patterns_changed_during_a_sync_sync_again_at_once(client, sync):
     # The first sync ran with the old patterns; the second, due at once, with the new.
     assert sync(crawler, times=2) == [True, True]
     assert crawler.exclusions == [(), ("private/",)]
+
+
+def test_front_matter_beyond_the_key_limit_keeps_the_path_and_names_what_is_left_out(
+        client, sync):
+    client.post("/api/v1/projects/docs/sources", json={"kind": "github", "url": GAME})
+    front = {f"key{n:02d}": f"value {n}" for n in range(1, 41)}
+    page = CrawledPage(url=f"{GAME}/blob/main/docs/card.md", content_type="text/markdown",
+                       body=b"# Card\n", metadata={**front, "repository": "acme/game",
+                                                    "path": "docs/card.md"})
+
+    sync(ScriptedCrawler([page]))
+
+    [stored] = client.get("/api/v1/projects/docs/files").json()["items"]
+    metadata = stored["metadata"]
+    assert (metadata["repository"], metadata["path"]) == ("acme/game", "docs/card.md")
+    kept = [key for key in metadata if key.startswith("key")]
+    assert kept == [f"key{n:02d}" for n in range(1, 30)]  # in order, up to the limit
+    assert metadata["metadata_left_out"] == ", ".join(f"key{n}" for n in range(30, 41))
+    assert len(metadata) == 32

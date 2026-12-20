@@ -634,7 +634,7 @@ The file's chunks carry its metadata too, beside what Ragolex sets on them (`sou
 
 - At upload, `metadata` is the new file's; for content the project already has, it replaces that file's metadata. An unacceptable object is `422` `{"signal": "metadata_invalid"}`, and nothing is stored.
 - `PUT .../metadata` replaces it (`{}` removes it) and updates the chunks at once, without processing the file again.
-- [GitHub sources](#feeds-and-github-repositories) give each file its `repository` and `path`, and a Markdown file the plain `key: value` lines of its front matter.
+- [GitHub sources](#feeds-and-github-repositories) give each file its `repository` and `path`, and a Markdown file the plain `key: value` lines of its front matter. When that is more than metadata holds (32 keys, 8 KB), `repository` and `path` are always kept, then the front matter's keys in their order up to the limits, and `metadata_left_out` names the keys left out (the sync's log names them too); earlier, all of the file's metadata was dropped.
 - `ragolex upload <project> <files...>` uploads local files with `--metadata`, `--tags` and `--chunking`, and queues a job per new file for the workers.
 - File listings show each file's `metadata`.
 
