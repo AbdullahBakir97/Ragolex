@@ -1,4 +1,5 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Any
 from urllib.parse import urlsplit
 
 from ragolex.core.errors import (
@@ -6,6 +7,7 @@ from ragolex.core.errors import (
     FileNotFound,
     ProjectNotFound,
     SourceNotFound,
+    SourcePatternsNotAllowed,
     SourceUrlNotAllowed,
 )
 from ragolex.core.network import is_local_host
@@ -90,6 +92,36 @@ class SourceService:
         """Sync the source as soon as a worker is free."""
         source = await self.get(project_name, source_id)
         await self.uow.sources.request_sync(source.id)
+        await self.uow.commit()
+        return await self.get(project_name, source_id)
+
+    async def set_patterns(self, project_name: str, source_id: str,
+                           changes: Mapping[str, Any]) -> Source:
+        """Change the fields given of which repository files the source keeps:
+        ``include``, ``exclude`` (None or empty for none) or ``max_file_kb``
+        (None for the server's limit).
+
+        A change syncs the source as soon as a worker is free, so files a
+        wider exclusion now covers leave the index without waiting for the
+        next scheduled sync; a sync running meanwhile is followed by another
+        with the new patterns.
+        """
+        source = await self.get(project_name, source_id)
+        if source.kind != "github":
+            raise SourcePatternsNotAllowed("include, exclude and max_file_kb are for github "
+                                           "sources")
+        include = tuple(changes["include"] or ()) if "include" in changes else source.include
+        exclude = tuple(changes["exclude"] or ()) if "exclude" in changes else source.exclude
+        max_file_kb = changes["max_file_kb"] if "max_file_kb" in changes else source.max_file_kb
+        if (include, exclude, max_file_kb) == (source.include, source.exclude,
+                                               source.max_file_kb):
+            return source
+        await self.uow.sources.set_patterns(source.id, include=include, exclude=exclude,
+                                            max_file_kb=max_file_kb)
+        await self.uow.sources.request_sync(source.id)
+        await record(self.uow, source.tenant_id, "source.updated", source.id,
+                     project=source.project_name, include=list(include),
+                     exclude=list(exclude), max_file_kb=max_file_kb)
         await self.uow.commit()
         return await self.get(project_name, source_id)
 

@@ -535,6 +535,11 @@ export interface WebsiteSource {
   last_error: string | null;
   /** Given to the pages it stores. */
   tags: string[];
+  /** A repository's files kept and left out, by pattern as .gitignore writes them. */
+  include: string[];
+  exclude: string[];
+  /** The largest file kept, in KB; null for the server's upload limit. */
+  max_file_kb: number | null;
   created_at: string;
 }
 

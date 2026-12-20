@@ -2554,6 +2554,112 @@
           }
         }
       },
+      "patch": {
+        "tags": [
+          "sources"
+        ],
+        "summary": "Change which of a repository's files a source keeps",
+        "description": "A `github` source's `include`, `exclude` and `max_file_kb`, checked as when the source is added; omitted fields stay as they are. A change syncs the source as soon as a worker is free, so files a wider exclusion now covers leave the project without waiting for the next scheduled sync.",
+        "operationId": "update_source",
+        "security": [
+          {
+            "HTTPBearer": []
+          },
+          {
+            "APIKeyHeader": []
+          },
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "description": "Project name: letters, digits, '_' and '-' (1-64 characters).",
+              "title": "Project Id"
+            },
+            "description": "Project name: letters, digits, '_' and '-' (1-64 characters)."
+          },
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The source's id.",
+              "title": "Source Id"
+            },
+            "description": "The source's id."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SourcePatternsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Signal: `project_not_found`, `source_not_found`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "project_not_found": {
+                    "value": {
+                      "signal": "project_not_found"
+                    }
+                  },
+                  "source_not_found": {
+                    "value": {
+                      "signal": "source_not_found"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Signal: `source_patterns_not_allowed`",
+            "content": {
+              "application/json": {
+                "examples": {
+                  "source_patterns_not_allowed": {
+                    "value": {
+                      "signal": "source_patterns_not_allowed"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "sources"
@@ -13668,6 +13774,7 @@
           "widget_origin_invalid",
           "tag_invalid",
           "metadata_invalid",
+          "source_patterns_not_allowed",
           "origin_not_allowed",
           "api_key_required",
           "api_key_invalid",
@@ -14362,6 +14469,77 @@
           "items"
         ],
         "title": "SourcePagesResponse"
+      },
+      "SourcePatternsRequest": {
+        "properties": {
+          "include": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f]+$"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Include",
+            "description": "GitHub only: the files to keep, by pattern as .gitignore writes them: \"*.py\" in any folder, \"tools/**/*.py\" from the repository's root, \"data/\" every file in a data folder; \"!\" takes back an earlier match. Of any readable type: documents, source code, data (JSON, CSV, YAML, TOML) and scripts (PowerShell, shell). Empty keeps the repository's documents. Omit it to keep the current list; [] for none.",
+            "examples": [
+              [
+                "*.md",
+                "*.py"
+              ]
+            ]
+          },
+          "exclude": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f]+$"
+                },
+                "type": "array",
+                "maxItems": 50
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude",
+            "description": "GitHub only: files to leave out, by pattern as .gitignore writes them, whatever include says: \"confidential\" or \"confidential/\" a folder of that name at any depth and everything in it, \"/drafts\" only at the root, \"*.secret.json\" such files anywhere. They are never fetched, so they never reach the server, and files already stored that a pattern covers are deleted at the next sync. A \"!\" pattern cannot take back a file whose folder is excluded, as in git, and is refused. Omit it to keep the current list; [] for none.",
+            "examples": [
+              [
+                "confidential/",
+                "private/"
+              ]
+            ]
+          },
+          "max_file_kb": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1048576.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max File Kb",
+            "description": "Leave out files larger than this many kilobytes; null for the server's upload limit (FILE_MAX_SIZE). Omit it to keep the current limit."
+          }
+        },
+        "type": "object",
+        "title": "SourcePatternsRequest",
+        "description": "A change to which of a repository's files a source keeps; omitted fields stay as they are."
       },
       "SourceRequest": {
         "properties": {

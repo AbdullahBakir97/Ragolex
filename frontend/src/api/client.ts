@@ -375,6 +375,12 @@ export const api = {
     },
   ) =>
     post<WebsiteSource>(`/projects/${project(name)}/sources`, body),
+  /** A GitHub source's file patterns; a change syncs it as soon as a worker is free. */
+  updateSource: (
+    name: string,
+    sourceId: string,
+    changes: Partial<{ include: string[]; exclude: string[]; max_file_kb: number | null }>,
+  ) => patch<WebsiteSource>(`/projects/${project(name)}/sources/${encodeURIComponent(sourceId)}`, changes),
   syncSource: (name: string, sourceId: string) =>
     post<WebsiteSource>(`/projects/${project(name)}/sources/${encodeURIComponent(sourceId)}/sync`),
   sourcePages: (name: string, sourceId: string, page: PageParams = {}) =>

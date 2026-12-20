@@ -404,6 +404,7 @@ A `model` of `null` counts the questions that matched no source, for which no mo
 | `GET` | `/api/v1/projects/{project_id}/sources` | List the project's sources |
 | `GET` | `/api/v1/projects/{project_id}/sources/{source_id}` | A source: pages, last and next sync, last error |
 | `GET` | `/api/v1/projects/{project_id}/sources/{source_id}/pages` | The pages a source stored (paged) |
+| `PATCH` | `/api/v1/projects/{project_id}/sources/{source_id}` | Change a `github` source's `include`, `exclude` or `max_file_kb`; it syncs again at once (`write`) |
 | `POST` | `/api/v1/projects/{project_id}/sources/{source_id}/sync` | Sync a source now (`write`) |
 | `DELETE` | `/api/v1/projects/{project_id}/sources/{source_id}` | Remove a source and, unless `?keep_files=true`, the files it stored (`write`) |
 | `POST` | `/api/v1/projects/{project_id}/webhooks` | Send the project's events to a URL; returns its signing secret once |
@@ -806,7 +807,15 @@ curl -X POST http://localhost:8000/api/v1/projects/game/sources -H "Content-Type
        "exclude": ["confidential", "secrets/"], "max_file_kb": 512}'
 ```
 
-Files keep their names and extensions (`acme_game_blob_main_tools_build.py`), so each is read by its own reader: code by its definitions, data and scripts as text. Each file's [metadata](#file-metadata) holds its `repository` and `path`. A file deleted from the repository, or no longer kept by the patterns, leaves the project at the next sync, with its chunks; a file an `exclude` pattern covers leaves even when that sync fails, so widening an exclusion never leaves a confidential file searchable. To change a source's patterns, add it again with the new ones and remove the old one.
+Files keep their names and extensions (`acme_game_blob_main_tools_build.py`), so each is read by its own reader: code by its definitions, data and scripts as text. Each file's [metadata](#file-metadata) holds its `repository` and `path`. A file deleted from the repository, or no longer kept by the patterns, leaves the project at the next sync, with its chunks; a file an `exclude` pattern covers leaves even when that sync fails, so widening an exclusion never leaves a confidential file searchable.
+
+To change a source's patterns, send the fields to change; the others stay as they are. They are checked as when the source is added (`422` otherwise, and `422` `{"signal": "source_patterns_not_allowed"}` for a source that is not a repository). A change makes the source due for a sync at once, so files a wider exclusion now covers leave the project without waiting for the next scheduled sync; a sync already running is followed by another with the new patterns.
+
+```bash
+curl -X PATCH http://localhost:8000/api/v1/projects/game/sources/<source_id> -H "Content-Type: application/json" \
+  -d '{"exclude": ["confidential", "private/", "*.secret.json"]}'
+# "max_file_kb": null goes back to the server's limit; "include": [] to the repository's documents.
+```
 
 ### Notion and Google Drive
 

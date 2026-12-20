@@ -684,6 +684,11 @@ class SourceRepository(Protocol):
         """Make the source due for a sync now."""
         ...
 
+    async def set_patterns(self, source_id: str, *, include: Sequence[str],
+                           exclude: Sequence[str], max_file_kb: int | None) -> None:
+        """Replace which of a repository's files the source keeps."""
+        ...
+
     async def claim_due(self, lease_seconds: int) -> Source | None:
         """Take the source most overdue for a sync, of any tenant, for ``lease_seconds``;
         not one whose connection another source is syncing through."""

@@ -434,7 +434,11 @@ export interface paths {
         delete: operations["delete_source"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change which of a repository's files a source keeps
+         * @description A `github` source's `include`, `exclude` and `max_file_kb`, checked as when the source is added; omitted fields stay as they are. A change syncs the source as soon as a worker is free, so files a wider exclusion now covers leave the project without waiting for the next scheduled sync.
+         */
+        patch: operations["update_source"];
         trace?: never;
     };
     "/api/v1/projects/{project_id}/sources/{source_id}/pages": {
@@ -3419,7 +3423,7 @@ export interface components {
          * ResponseSignal
          * @enum {string}
          */
-        ResponseSignal: "file_type_not_supported" | "file_size_exceeded" | "file_uploaded_successfully" | "file_already_uploaded" | "file_upload_failed" | "file_not_found" | "project_not_found" | "file_has_no_text" | "file_not_processed" | "deck_not_found" | "card_not_found" | "deck_full" | "processing_success" | "processing_failed" | "indexing_success" | "search_success" | "answer_success" | "no_answer" | "conversation_not_found" | "message_not_found" | "embedding_not_configured" | "embedding_failed" | "llm_not_configured" | "llm_failed" | "ocr_failed" | "rerank_failed" | "job_not_found" | "job_not_failed" | "job_abandoned" | "job_failed" | "webhook_not_found" | "webhook_url_not_allowed" | "source_not_found" | "source_url_not_allowed" | "widget_not_found" | "widget_origin_invalid" | "tag_invalid" | "metadata_invalid" | "origin_not_allowed" | "api_key_required" | "api_key_invalid" | "api_key_scope_missing" | "api_key_not_found" | "accounts_disabled" | "signup_disabled" | "email_taken" | "workspace_taken" | "login_failed" | "account_locked" | "session_required" | "workspace_not_found" | "current_password_wrong" | "member_not_found" | "owner_required" | "last_owner" | "already_member" | "invitation_not_found" | "invitation_invalid" | "invitation_for_someone_else" | "account_details_required" | "password_reset_invalid" | "domain_invalid" | "domain_not_found" | "domain_exists" | "domain_taken" | "domain_not_verified" | "wrong_domain" | "dns_lookup_failed" | "bot_not_found" | "bot_credentials_invalid" | "bot_platform_failed" | "bot_signature_invalid" | "connection_not_found" | "connection_in_use" | "connection_wrong_kind" | "connector_not_configured" | "connection_request_invalid" | "connection_denied" | "connection_failed" | "sso_not_configured" | "sso_failed" | "sso_email_not_allowed" | "sso_request_invalid" | "sso_secret_required" | "sso_required" | "sso_needs_domain" | "sso_certificate_invalid" | "rate_limited" | "answer_quota_exceeded" | "budget_exceeded" | "storage_quota_exceeded" | "internal_error" | "file_content_mismatch" | "file_infected" | "malware_scan_failed";
+        ResponseSignal: "file_type_not_supported" | "file_size_exceeded" | "file_uploaded_successfully" | "file_already_uploaded" | "file_upload_failed" | "file_not_found" | "project_not_found" | "file_has_no_text" | "file_not_processed" | "deck_not_found" | "card_not_found" | "deck_full" | "processing_success" | "processing_failed" | "indexing_success" | "search_success" | "answer_success" | "no_answer" | "conversation_not_found" | "message_not_found" | "embedding_not_configured" | "embedding_failed" | "llm_not_configured" | "llm_failed" | "ocr_failed" | "rerank_failed" | "job_not_found" | "job_not_failed" | "job_abandoned" | "job_failed" | "webhook_not_found" | "webhook_url_not_allowed" | "source_not_found" | "source_url_not_allowed" | "widget_not_found" | "widget_origin_invalid" | "tag_invalid" | "metadata_invalid" | "source_patterns_not_allowed" | "origin_not_allowed" | "api_key_required" | "api_key_invalid" | "api_key_scope_missing" | "api_key_not_found" | "accounts_disabled" | "signup_disabled" | "email_taken" | "workspace_taken" | "login_failed" | "account_locked" | "session_required" | "workspace_not_found" | "current_password_wrong" | "member_not_found" | "owner_required" | "last_owner" | "already_member" | "invitation_not_found" | "invitation_invalid" | "invitation_for_someone_else" | "account_details_required" | "password_reset_invalid" | "domain_invalid" | "domain_not_found" | "domain_exists" | "domain_taken" | "domain_not_verified" | "wrong_domain" | "dns_lookup_failed" | "bot_not_found" | "bot_credentials_invalid" | "bot_platform_failed" | "bot_signature_invalid" | "connection_not_found" | "connection_in_use" | "connection_wrong_kind" | "connector_not_configured" | "connection_request_invalid" | "connection_denied" | "connection_failed" | "sso_not_configured" | "sso_failed" | "sso_email_not_allowed" | "sso_request_invalid" | "sso_secret_required" | "sso_required" | "sso_needs_domain" | "sso_certificate_invalid" | "rate_limited" | "answer_quota_exceeded" | "budget_exceeded" | "storage_quota_exceeded" | "internal_error" | "file_content_mismatch" | "file_infected" | "malware_scan_failed";
         /** ReviewCardResponse */
         ReviewCardResponse: {
             /** Id */
@@ -3708,6 +3712,35 @@ export interface components {
             limit: number;
             /** Items */
             items: components["schemas"]["SourcePageResponse"][];
+        };
+        /**
+         * SourcePatternsRequest
+         * @description A change to which of a repository's files a source keeps; omitted fields stay as they are.
+         */
+        SourcePatternsRequest: {
+            /**
+             * Include
+             * @description GitHub only: the files to keep, by pattern as .gitignore writes them: "*.py" in any folder, "tools/**\/*.py" from the repository's root, "data/" every file in a data folder; "!" takes back an earlier match. Of any readable type: documents, source code, data (JSON, CSV, YAML, TOML) and scripts (PowerShell, shell). Empty keeps the repository's documents. Omit it to keep the current list; [] for none.
+             * @example [
+             *       "*.md",
+             *       "*.py"
+             *     ]
+             */
+            include?: string[] | null;
+            /**
+             * Exclude
+             * @description GitHub only: files to leave out, by pattern as .gitignore writes them, whatever include says: "confidential" or "confidential/" a folder of that name at any depth and everything in it, "/drafts" only at the root, "*.secret.json" such files anywhere. They are never fetched, so they never reach the server, and files already stored that a pattern covers are deleted at the next sync. A "!" pattern cannot take back a file whose folder is excluded, as in git, and is refused. Omit it to keep the current list; [] for none.
+             * @example [
+             *       "confidential/",
+             *       "private/"
+             *     ]
+             */
+            exclude?: string[] | null;
+            /**
+             * Max File Kb
+             * @description Leave out files larger than this many kilobytes; null for the server's upload limit (FILE_MAX_SIZE). Omit it to keep the current limit.
+             */
+            max_file_kb?: number | null;
         };
         /** SourceRequest */
         SourceRequest: {
@@ -5736,6 +5769,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Project name: letters, digits, '_' and '-' (1-64 characters). */
+                project_id: string;
+                /** @description The source's id. */
+                source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourcePatternsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceResponse"];
+                };
+            };
+            /** @description Signal: `project_not_found`, `source_not_found` */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Signal: `source_patterns_not_allowed` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };

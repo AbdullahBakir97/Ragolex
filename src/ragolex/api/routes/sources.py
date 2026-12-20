@@ -10,6 +10,7 @@ from ragolex.api.schemas import (
     SourceListResponse,
     SourcePageResponse,
     SourcePagesResponse,
+    SourcePatternsRequest,
     SourceRequest,
     SourceResponse,
     error_responses,
@@ -20,6 +21,7 @@ from ragolex.core.errors import (
     ProjectNotFound,
     ScopeMissing,
     SourceNotFound,
+    SourcePatternsNotAllowed,
     SourceUrlNotAllowed,
 )
 from ragolex.domain.models import Source
@@ -76,6 +78,21 @@ async def list_sources(project_id: ProjectId, service: SourceServiceDep) -> Sour
 async def get_source(project_id: ProjectId, source_id: SourceIdPath,
                      service: SourceServiceDep) -> SourceResponse:
     return _source(await service.get(project_id, str(source_id)))
+
+
+@router.patch(
+    "/{project_id}/sources/{source_id}", dependencies=[WRITE],
+    summary="Change which of a repository's files a source keeps",
+    description="A `github` source's `include`, `exclude` and `max_file_kb`, checked as when "
+                "the source is added; omitted fields stay as they are. A change syncs the "
+                "source as soon as a worker is free, so files a wider exclusion now covers "
+                "leave the project without waiting for the next scheduled sync.",
+    responses=error_responses(ProjectNotFound, SourceNotFound, SourcePatternsNotAllowed))
+async def update_source(project_id: ProjectId, source_id: SourceIdPath,
+                        request: SourcePatternsRequest,
+                        service: SourceServiceDep) -> SourceResponse:
+    return _source(await service.set_patterns(project_id, str(source_id),
+                                              request.model_dump(exclude_unset=True)))
 
 
 @router.get("/{project_id}/sources/{source_id}/pages", dependencies=[READ],

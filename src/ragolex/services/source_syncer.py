@@ -251,6 +251,11 @@ class SourceSyncer:
     async def _finish(self, uow: UnitOfWork, source: Source, result: SyncResult) -> None:
         next_sync_at = (datetime.now(UTC) + timedelta(hours=source.sync_interval_hours)
                         if source.sync_interval_hours else None)
+        # Its file patterns changed while it synced: sync again at once with the new ones.
+        current = await uow.sources.get(source.project_id, source.id)
+        if current is not None and (current.include, current.exclude, current.max_file_kb) != (
+                source.include, source.exclude, source.max_file_kb):
+            next_sync_at = datetime.now(UTC)
         await uow.sources.finish_sync(source.id, error=result.error, next_sync_at=next_sync_at)
         project = await uow.projects.get_by_name(source.project_name)
         if project is not None:

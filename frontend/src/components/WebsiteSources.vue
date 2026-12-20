@@ -2,6 +2,7 @@
 import {
   ChevronDown,
   ChevronRight,
+  FileCog,
   FolderGit2,
   Globe,
   HardDrive,
@@ -218,6 +219,51 @@ async function toggle(source: WebsiteSource) {
   }
 }
 
+// A repository's file patterns, edited in place.
+const editing = ref<string | null>(null);
+const includeText = ref("");
+const excludeText = ref("");
+const maxFileKb = ref<number | null>(null);
+const saving = ref(false);
+
+// One pattern a line. Spaces around it are dropped: a stray leading space would make an
+// exclusion match nothing.
+function lines(text: string): string[] {
+  return text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+}
+
+function edit(source: WebsiteSource) {
+  if (editing.value === source.id) {
+    editing.value = null;
+    return;
+  }
+  editing.value = source.id;
+  includeText.value = source.include.join("\n");
+  excludeText.value = source.exclude.join("\n");
+  maxFileKb.value = source.max_file_kb;
+}
+
+async function savePatterns(source: WebsiteSource) {
+  saving.value = true;
+  try {
+    await api.updateSource(props.project, source.id, {
+      include: lines(includeText.value),
+      exclude: lines(excludeText.value),
+      max_file_kb: maxFileKb.value || null,
+    });
+    toasts.success("Files changed", "It syncs again now: files the patterns leave out are removed from the project.");
+    editing.value = null;
+    await load();
+  } catch (caught) {
+    toasts.error("The patterns could not be saved", caught instanceof ApiError ? caught.message : undefined);
+  } finally {
+    saving.value = false;
+  }
+}
+
 function status(source: WebsiteSource): string {
   if (source.syncing) return "Syncing now…";
   if (source.last_synced_at === null) return "Waiting for its first sync";
@@ -337,6 +383,11 @@ defineExpose({ load });
               {{ formatNumber(source.pages_count) }} of at most {{ formatNumber(source.max_pages) }} pages ·
               {{ intervalLabel(source.sync_interval_hours) }} · {{ status(source) }}
             </p>
+            <p v-if="source.include.length || source.exclude.length || source.max_file_kb" class="small muted mono patterns">
+              <template v-if="source.include.length">Keeps {{ source.include.join(", ") }}</template>
+              <template v-if="source.exclude.length"> · leaves out {{ source.exclude.join(", ") }}</template>
+              <template v-if="source.max_file_kb"> · up to {{ formatNumber(source.max_file_kb) }} KB</template>
+            </p>
             <p v-if="source.tags.length" class="tags">
               <span v-for="tag in source.tags" :key="tag" class="chip">{{ tag }}</span>
             </p>
@@ -351,6 +402,15 @@ defineExpose({ load });
             <button class="btn btn-ghost btn-sm" @click="confirming = null">Cancel</button>
           </div>
           <div v-else class="buttons">
+            <button
+              v-if="source.kind === 'github'"
+              class="btn btn-ghost btn-sm"
+              :aria-expanded="editing === source.id"
+              @click="edit(source)"
+            >
+              <FileCog :size="14" />
+              Files
+            </button>
             <button class="btn btn-sm" :disabled="acting !== null || busy(source)" @click="sync(source)">
               <RefreshCw :size="14" :class="{ spin: source.syncing }" />
               Sync now
@@ -365,6 +425,33 @@ defineExpose({ load });
             </button>
           </div>
         </div>
+        <form v-if="editing === source.id" class="patterns-form" @submit.prevent="savePatterns(source)">
+          <p class="small muted">
+            One pattern a line, as <code>.gitignore</code> writes them: <code>confidential</code> or
+            <code>private/</code> is a folder at any depth and everything in it, <code>/drafts</code> only at the root,
+            <code>!README.md</code> takes back an earlier match. Files left out are never fetched, and stored ones are
+            removed at once.
+          </p>
+          <label class="field grow">
+            <span>Keep <span class="hint subtle">· empty: the repository's documents</span></span>
+            <textarea v-model="includeText" class="input mono" rows="3" placeholder="*.md&#10;*.py&#10;data/" />
+          </label>
+          <label class="field grow">
+            <span>Leave out</span>
+            <textarea v-model="excludeText" class="input mono" rows="3" placeholder="confidential&#10;private/" />
+          </label>
+          <label class="field">
+            <span>Largest file, KB</span>
+            <input v-model.number="maxFileKb" class="input pages-input" type="number" min="1" placeholder="Server's" />
+          </label>
+          <div class="buttons">
+            <button class="btn btn-primary btn-sm" type="submit" :disabled="saving">
+              <LoaderCircle v-if="saving" :size="14" class="spin" />
+              Save
+            </button>
+            <button class="btn btn-ghost btn-sm" type="button" @click="editing = null">Cancel</button>
+          </div>
+        </form>
         <ul v-if="open === source.id" class="pages">
           <li v-if="!pages.length" class="subtle small">No pages yet.</li>
           <li v-for="page in pages" :key="page.url" class="small">
@@ -516,5 +603,26 @@ defineExpose({ load });
   gap: 4px;
   margin: 8px 0 0 40px;
   word-break: break-all;
+}
+
+.patterns {
+  word-break: break-word;
+}
+
+.patterns-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 10px 0 0 40px;
+}
+
+.patterns-form > p {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.patterns-form textarea {
+  resize: vertical;
 }
 </style>

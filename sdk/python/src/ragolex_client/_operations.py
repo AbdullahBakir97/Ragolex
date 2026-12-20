@@ -84,6 +84,7 @@ from .models import (
     SiteResponse,
     SourceListResponse,
     SourcePagesResponse,
+    SourcePatternsRequest,
     SourceRequest,
     SourceResponse,
     SsoDiscoverRequest,
@@ -414,6 +415,21 @@ class Operations:
         """A source
         """
         return self._request('GET', f'/api/v1/projects/{_path(project_id)}/sources/{_path(source_id)}', query={}, json=None, response=SourceResponse.model_validate)
+
+    def update_source(
+        self,
+        project_id: str,
+        source_id: str,
+        *,
+        include: list[str] | None | Unset = UNSET,
+        exclude: list[str] | None | Unset = UNSET,
+        max_file_kb: int | None | Unset = UNSET,
+    ) -> SourceResponse:
+        """Change which of a repository's files a source keeps
+
+        A `github` source's `include`, `exclude` and `max_file_kb`, checked as when the source is added; omitted fields stay as they are. A change syncs the source as soon as a worker is free, so files a wider exclusion now covers leave the project without waiting for the next scheduled sync.
+        """
+        return self._request('PATCH', f'/api/v1/projects/{_path(project_id)}/sources/{_path(source_id)}', query={}, json=_body(SourcePatternsRequest, {'include': include, 'exclude': exclude, 'max_file_kb': max_file_kb}, optional=False), response=SourceResponse.model_validate)
 
     def delete_source(
         self,
@@ -1614,6 +1630,21 @@ class AsyncOperations:
         """A source
         """
         return await self._request('GET', f'/api/v1/projects/{_path(project_id)}/sources/{_path(source_id)}', query={}, json=None, response=SourceResponse.model_validate)
+
+    async def update_source(
+        self,
+        project_id: str,
+        source_id: str,
+        *,
+        include: list[str] | None | Unset = UNSET,
+        exclude: list[str] | None | Unset = UNSET,
+        max_file_kb: int | None | Unset = UNSET,
+    ) -> SourceResponse:
+        """Change which of a repository's files a source keeps
+
+        A `github` source's `include`, `exclude` and `max_file_kb`, checked as when the source is added; omitted fields stay as they are. A change syncs the source as soon as a worker is free, so files a wider exclusion now covers leave the project without waiting for the next scheduled sync.
+        """
+        return await self._request('PATCH', f'/api/v1/projects/{_path(project_id)}/sources/{_path(source_id)}', query={}, json=_body(SourcePatternsRequest, {'include': include, 'exclude': exclude, 'max_file_kb': max_file_kb}, optional=False), response=SourceResponse.model_validate)
 
     async def delete_source(
         self,

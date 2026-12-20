@@ -180,6 +180,13 @@ class MetadataInvalid(AppError):
     status_code = HTTPStatus.UNPROCESSABLE_ENTITY
 
 
+class SourcePatternsNotAllowed(AppError):
+    """File patterns given for a source that is not a GitHub repository."""
+
+    signal = ResponseSignal.SOURCE_PATTERNS_NOT_ALLOWED
+    status_code = HTTPStatus.UNPROCESSABLE_ENTITY
+
+
 class OriginNotAllowed(AppError):
     """The page asking is not on a website the widget allows."""
 
