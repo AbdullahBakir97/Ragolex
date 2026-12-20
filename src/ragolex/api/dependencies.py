@@ -359,9 +359,18 @@ def get_llm(request: Request) -> LLM:
 LLMDep = Annotated[LLM, Depends(get_llm)]
 
 
-def get_ask_llm(request: Request, llm: LLMDep) -> LLM:
-    """The model that answers questions: LLM_ASK_*'s when they set one apart, else the app's."""
-    return getattr(request.app.state, "ask_llm", None) or llm
+def answering_llm(app: FastAPI) -> LLM | None:
+    """The model that answers questions: LLM_ASK_*'s when they make one on their own (an
+    answer-only setup needs no LLM_* model), else the app's; None when neither is set up."""
+    return getattr(app.state, "ask_llm", None) or app.state.llm
+
+
+def get_ask_llm(request: Request) -> LLM:
+    """The model that answers questions; requests that need one fail with 503 without it."""
+    llm = answering_llm(request.app)
+    if llm is None:
+        raise LLMNotConfigured()
+    return llm
 
 
 AskLLMDep = Annotated[LLM, Depends(get_ask_llm)]
@@ -460,7 +469,8 @@ def background_answer_service(app: FastAPI, uow: UnitOfWork, settings: Settings,
     which answer after their webhook's response."""
     if app.state.embedder is None:
         raise EmbeddingNotConfigured()
-    if app.state.llm is None:
+    llm = answering_llm(app)
+    if llm is None:
         raise LLMNotConfigured()
     search = SearchService(uow=uow, embedder=app.state.embedder, mode=settings.SEARCH_MODE,
                            reranker=app.state.reranker,
@@ -469,7 +479,7 @@ def background_answer_service(app: FastAPI, uow: UnitOfWork, settings: Settings,
                            exclude_statuses=settings.SEARCH_EXCLUDE_STATUSES,
                            demote_statuses=settings.SEARCH_DEMOTE_STATUSES,
                            demote_factor=settings.SEARCH_DEMOTE_FACTOR)
-    return AnswerService(search=search, llm=getattr(app.state, "ask_llm", None) or app.state.llm,
+    return AnswerService(search=search, llm=llm,
                          uow=uow, min_score=settings.ANSWER_MIN_SCORE, prices=settings.llm_prices,
                          limits=limits, max_research_steps=settings.RESEARCH_MAX_STEPS,
                          context_tokens=settings.LLM_ASK_CONTEXT_TOKENS)

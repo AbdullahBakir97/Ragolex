@@ -14,9 +14,9 @@ from fastapi.responses import StreamingResponse
 
 from ragolex.api.dependencies import (
     ADMIN,
+    AskLLMDep,
     EmbedderDep,
     LimitServiceDep,
-    LLMDep,
     SessionDep,
     SettingsDep,
     SiteDep,
@@ -159,7 +159,7 @@ WidgetUnitOfWorkDep = Annotated[UnitOfWork, Depends(get_widget_unit_of_work)]
 
 
 def get_widget_answers(request: Request, uow: WidgetUnitOfWorkDep, settings: SettingsDep,
-                       embedder: EmbedderDep, llm: LLMDep,
+                       embedder: EmbedderDep, llm: AskLLMDep,
                        limits: LimitServiceDep) -> AnswerService:
     search = get_search_service(request, uow, embedder, settings)
     return get_answer_service(search, llm, uow, settings, limits)

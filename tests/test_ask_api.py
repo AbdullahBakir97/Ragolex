@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from ragolex.api.dependencies import get_llm
+from ragolex.api.dependencies import get_ask_llm
 from ragolex.core.config import get_settings
 
 from .fakes import FakeLLM
@@ -137,7 +137,7 @@ def test_validates_the_request(client, embedder, llm, body):
 
 
 def test_reports_model_failures(client, embedder):
-    client.app.dependency_overrides[get_llm] = lambda: FakeLLM(fail=True)
+    client.app.dependency_overrides[get_ask_llm] = lambda: FakeLLM(fail=True)
     upload_process_and_index(client)
 
     response = ask(client, question="embedding vector", min_score=0.2)
@@ -207,7 +207,7 @@ def test_stream_no_answer_sends_only_the_final_event(client, embedder, llm):
 
 
 def test_stream_reports_a_model_failure_as_an_event(client, embedder):
-    client.app.dependency_overrides[get_llm] = lambda: FakeLLM("Each chunk [1].", fail_after=1)
+    client.app.dependency_overrides[get_ask_llm] = lambda: FakeLLM("Each chunk [1].", fail_after=1)
     upload_process_and_index(client)
 
     status, events = stream_events(client, question="embedding vector", min_score=0.2)
@@ -270,7 +270,7 @@ def test_project_usage_of_unknown_project(client):
 
 
 def test_failed_answers_are_not_recorded(client, embedder, query):
-    client.app.dependency_overrides[get_llm] = lambda: FakeLLM(fail=True)
+    client.app.dependency_overrides[get_ask_llm] = lambda: FakeLLM(fail=True)
     upload_process_and_index(client)
 
     assert ask(client, question="embedding vector", min_score=0.2).status_code == 502

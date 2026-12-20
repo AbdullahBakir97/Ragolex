@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from ragolex.api.dependencies import get_embedder, get_llm
+from ragolex.api.dependencies import get_ask_llm, get_embedder
 from ragolex.core import tracing
 from ragolex.core.config import get_settings
 
@@ -41,7 +41,7 @@ def traced_client(db, monkeypatch):
 
     with TestClient(create_app()) as client:
         client.app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
-        client.app.dependency_overrides[get_llm] = lambda: FakeLLM(
+        client.app.dependency_overrides[get_ask_llm] = lambda: FakeLLM(
             "Each chunk gets an embedding vector [1].")
         EXPORTER.clear()
         yield client
