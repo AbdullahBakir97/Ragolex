@@ -120,3 +120,53 @@ def test_row_keys_drop_emphasis_and_skip_empty_cells():
     assert row_key("| `O-128` | x |") == "O-128"
     assert row_key("|  | C-61 |") == "C-61"
     assert row_key("| | |") is None
+
+
+def rows(markdown: str):
+    return [chunk for chunk in split(markdown) if chunk.metadata.get("record") == "table_row"]
+
+
+def test_a_table_without_outer_pipes_is_one_chunk_per_row():
+    found = rows("# Log\n\nId | Text\n--- | ---\nU544 | Store vectors in pgvector\n"
+                 "U545 | Rerank on the CPU\n")
+
+    assert [chunk.text for chunk in found] == [
+        "Id | Text\n--- | ---\nU544 | Store vectors in pgvector",
+        "Id | Text\n--- | ---\nU545 | Rerank on the CPU"]
+    assert [chunk.metadata["row_key"] for chunk in found] == ["U544", "U545"]
+
+
+def test_a_table_with_alignment_colons_is_one_chunk_per_row():
+    found = rows("# Cards\n\n| Id | Cost | Name |\n|:---|---:|:----:|\n| O-128 | 3 | Ember |\n"
+                 "| O-129 | 5 | Frost |\n")
+
+    assert [chunk.text.splitlines() for chunk in found] == [
+        ["| Id | Cost | Name |", "|:---|---:|:----:|", "| O-128 | 3 | Ember |"],
+        ["| Id | Cost | Name |", "|:---|---:|:----:|", "| O-129 | 5 | Frost |"]]
+    assert [chunk.metadata["row_key"] for chunk in found] == ["O-128", "O-129"]
+
+
+def test_an_escaped_pipe_stays_inside_its_cell():
+    found = rows("# Rules\n\nRule | Example\n:-- | --\n"
+                 "C-61 | `a \\| b` keeps both\nC-62 | plain\n")
+
+    assert [chunk.text.splitlines()[2] for chunk in found] == [
+        "C-61 | `a \\| b` keeps both", "C-62 | plain"]
+    assert [chunk.metadata["row_key"] for chunk in found] == ["C-61", "C-62"]
+    assert row_key("x\\|y | z") == "x|y"
+
+
+def test_a_row_without_pipes_and_a_blank_line_end_tables_as_in_gfm():
+    # A table goes on until a blank line or another block; a heading line under
+    # text with "---" is a heading, not a table.
+    chunks = split("# T\n\nId | Text\n-- | --\nU1 | one\n- a list item\n\nTitle\n---\n\nafter\n")
+
+    assert [c.metadata["record"] for c in chunks if c.metadata["record"] == "table_row"] == [
+        "table_row"]
+    assert any(c.metadata["record"] == "list_item" and c.text == "- a list item" for c in chunks)
+
+
+def test_a_header_and_delimiter_must_have_as_many_cells():
+    found = rows("# T\n\nA | B | C\n--- | ---\nx | y | z\n")
+
+    assert found == []
